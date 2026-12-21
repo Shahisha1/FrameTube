@@ -80,6 +80,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -127,6 +128,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -665,6 +667,29 @@ private fun ExoSurface(
     var playerSize by remember { mutableStateOf(IntSize.Zero) }
     var dragHint by remember { mutableStateOf<String?>(null) }
     val activity = remember(context) { context.findActivity() }
+    val density = LocalDensity.current
+    val swipeThresholdPx = with(density) { 110.dp.toPx() }
+    var fullscreen by remember(activity) { mutableStateOf(false) }
+    val originalOrientation = remember(activity) { activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+    val setFullscreen: (Boolean) -> Unit = { enabled ->
+        activity?.let { host ->
+            fullscreen = enabled
+            host.requestedOrientation = if (enabled) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else originalOrientation
+            val bars = WindowInsetsControllerCompat(host.window, host.window.decorView)
+            if (enabled) {
+                bars.hide(WindowInsetsCompat.Type.systemBars())
+                bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            } else {
+                bars.show(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+    }
+    DisposableEffect(activity) {
+        onDispose {
+            activity?.requestedOrientation = originalOrientation
+            activity?.let { WindowInsetsControllerCompat(it.window, it.window.decorView).show(WindowInsetsCompat.Type.systemBars()) }
+        }
+    }
     val audioManager = remember(context) {
         context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     }
@@ -809,7 +834,11 @@ private fun ExoSurface(
                             totalDy += dragAmount.y
                             if (axis == 0) {
                                 if (abs(totalDx) > viewConfiguration.touchSlop || abs(totalDy) > viewConfiguration.touchSlop) {
-                                    axis = if (abs(totalDx) > abs(totalDy)) 1 else 2
+                                    axis = when {
+                                        abs(totalDx) > abs(totalDy) -> 1
+                                        offset.x in (playerSize.width * 0.30f)..(playerSize.width * 0.70f) -> 3
+                                        else -> 2
+                                    }
                                     if (axis == 2) {
                                         startLevel = if (leftSide) {
                                             activity?.window?.attributes?.screenBrightness?.takeIf { it >= 0f } ?: 0.5f
@@ -860,6 +889,9 @@ private fun ExoSurface(
                                     positionMs = target
                                     vm.positionMs = target
                                 }
+                            } else if (axis == 3 && abs(totalDy) >= swipeThresholdPx) {
+                                if (totalDy < 0f) setFullscreen(true)
+                                else if (fullscreen) setFullscreen(false) else onBack()
                             }
                             pendingSeek = null
                             dragHint = null
