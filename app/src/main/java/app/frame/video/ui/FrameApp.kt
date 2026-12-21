@@ -47,6 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -64,6 +65,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import app.frame.video.AppContainer
 import app.frame.video.core.datastore.FramePreferences
+import app.frame.video.data.worker.SubscriptionNotificationWorker
 import app.frame.video.core.datastore.PipedConfig
 import app.frame.video.domain.playback.PlaybackQueueEntry
 import app.frame.video.domain.playback.PlaybackQueueMode
@@ -114,6 +116,7 @@ fun FrameApp(
     var homeScrollRequest by remember { mutableStateOf(0) }
     var searchFocusRequest by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val library: LibraryViewModel = viewModel(factory = viewModelFactory { initializer { LibraryViewModel(container.library) } })
     val search: SearchViewModel = viewModel(factory = viewModelFactory { initializer { SearchViewModel(container.library, container.providerManager.metadataProvider("newpipe")!!) } })
     val discovery: DiscoveryViewModel = viewModel(factory = viewModelFactory { initializer { DiscoveryViewModel(container.library, container.channelProvider, container.providerManager.metadataProvider("newpipe")!!) } })
@@ -127,6 +130,11 @@ fun FrameApp(
     val mutedKeywords by container.preferences.mutedKeywords.collectAsStateWithLifecycle(initialValue = "")
     val maxPerChannel by container.preferences.maxPerChannel.collectAsStateWithLifecycle(initialValue = 3)
     val autoplayEnabled by container.preferences.autoplayEnabled.collectAsStateWithLifecycle(initialValue = true)
+    val subscriptionNotificationsEnabled by container.preferences.subscriptionNotificationsEnabled.collectAsStateWithLifecycle(initialValue = false)
+    LaunchedEffect(subscriptionNotificationsEnabled) {
+        if (subscriptionNotificationsEnabled) SubscriptionNotificationWorker.schedule(context)
+        else SubscriptionNotificationWorker.cancel(context)
+    }
     val accentPalette by container.preferences.accentPalette.collectAsStateWithLifecycle(initialValue = "red")
     val contentCountry by container.preferences.contentCountry.collectAsStateWithLifecycle(initialValue = "NP")
     LaunchedEffect(contentCountry) { app.frame.video.data.remote.newpipe.NewPipeClient.setContentCountry(contentCountry) }
@@ -482,6 +490,8 @@ fun FrameApp(
                         onSetFeedQuality = { hide, keywords, limit -> scope.launch { container.preferences.setFeedQuality(hide, keywords, limit) } },
                         autoplayEnabled = autoplayEnabled,
                         onSetAutoplayEnabled = { enabled -> scope.launch { container.preferences.setAutoplayEnabled(enabled) } },
+                        subscriptionNotificationsEnabled = subscriptionNotificationsEnabled,
+                        onSetSubscriptionNotificationsEnabled = { enabled -> scope.launch { container.preferences.setSubscriptionNotificationsEnabled(enabled) } },
                         onImport = { openImport() },
                         onDeleteData = { library.deleteAll { } }
                     )

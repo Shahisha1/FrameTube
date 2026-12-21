@@ -31,6 +31,7 @@ class FramePreferences(private val context: Context) {
     private val accentPaletteKey = stringPreferencesKey("accent_palette")
     private val playbackSpeedKey = floatPreferencesKey("playback_speed")
     private val autoplayEnabledKey = booleanPreferencesKey("autoplay_enabled")
+    private val subscriptionNotificationsKey = booleanPreferencesKey("subscription_notifications_enabled")
     private val deArrowEnabledKey = booleanPreferencesKey("dearrow_enabled")
     private val returnDislikeEnabledKey = booleanPreferencesKey("return_dislike_enabled")
 
@@ -52,6 +53,7 @@ class FramePreferences(private val context: Context) {
         PlaybackSpeed.normalize(it[playbackSpeedKey] ?: 1f)
     }
     val autoplayEnabled: Flow<Boolean> = context.frameDataStore.data.map { it[autoplayEnabledKey] ?: true }
+    val subscriptionNotificationsEnabled: Flow<Boolean> = context.frameDataStore.data.map { it[subscriptionNotificationsKey] ?: false }
     val deArrowEnabled: Flow<Boolean> = context.frameDataStore.data.map { it[deArrowEnabledKey] ?: false }
     val returnDislikeEnabled: Flow<Boolean> = context.frameDataStore.data.map { it[returnDislikeEnabledKey] ?: false }
 
@@ -100,6 +102,10 @@ class FramePreferences(private val context: Context) {
 
     suspend fun setAutoplayEnabled(enabled: Boolean) {
         context.frameDataStore.edit { it[autoplayEnabledKey] = enabled }
+    }
+
+    suspend fun setSubscriptionNotificationsEnabled(enabled: Boolean) {
+        context.frameDataStore.edit { it[subscriptionNotificationsKey] = enabled }
     }
 
     suspend fun setDeArrow(enabled: Boolean) {

@@ -65,6 +65,8 @@ class LibraryViewModel(private val repo: LibraryRepository) : ViewModel() {
     val history = repo.pagedHistory().cachedIn(viewModelScope)
     val liked = repo.pagedLiked().cachedIn(viewModelScope)
     val channels = repo.pagedChannels().cachedIn(viewModelScope)
+    val subscribedChannels: StateFlow<List<ChannelEntity>> =
+        repo.observeSubscribedChannels().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val playlists = repo.pagedPlaylists().cachedIn(viewModelScope)
     val counts: StateFlow<LibraryCounts> =
         repo.observeCounts().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryCounts())
@@ -510,7 +512,7 @@ class DiscoveryViewModel(
         _state.value = _state.value.copy(loading = true, error = null)
         val gate = Semaphore(3)
         val pages = coroutineScope {
-            channels.take(12).map { channel ->
+            channels.map { channel ->
                 async {
                     gate.withPermit {
                         val url = channel.channelUrl?.takeIf { it.isNotBlank() }

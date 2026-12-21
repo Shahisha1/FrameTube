@@ -643,7 +643,7 @@ fun SubscriptionsScreen(
     onOpenChannel: (String) -> Unit,
     onOpenVideo: (String) -> Unit
 ) {
-    val channels = vm.channels.collectAsLazyPagingItems()
+    val channels by vm.subscribedChannels.collectAsStateWithLifecycle()
     val feed by discovery.state.collectAsStateWithLifecycle()
 
     Column(Modifier.fillMaxSize()) {
@@ -665,13 +665,13 @@ fun SubscriptionsScreen(
             }
         }
 
-        if (channels.itemCount > 0) {
+        if (channels.isNotEmpty()) {
             LazyRow(
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                items(channels.itemCount) { index ->
-                    channels[index]?.let { channel ->
+                items(channels.size) { index ->
+                    val channel = channels[index]
                         Column(
                             Modifier.width(68.dp).clickable { onOpenChannel(channel.id) },
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -700,7 +700,6 @@ fun SubscriptionsScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                    }
                 }
             }
         } else {
