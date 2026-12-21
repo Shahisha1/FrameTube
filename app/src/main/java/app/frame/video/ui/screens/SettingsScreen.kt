@@ -84,7 +84,7 @@ fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         SettingsSection("Appearance", "Frame's look and color behavior", Icons.Default.Settings) {
-            SettingSwitch("Dark theme", "Use Frame's charcoal surfaces and red accent.", darkTheme, onCheckedChange = onToggleTheme)
+            SettingSwitch("Dark theme", "Use Frame's ink surfaces and warm ember accent.", darkTheme, onCheckedChange = onToggleTheme)
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             SettingSwitch(
                 "Dynamic color",
@@ -100,7 +100,7 @@ fun SettingsScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("red" to "Frame red", "blue" to "Blue", "violet" to "Violet", "green" to "Green").forEach { (key, label) ->
+                listOf("ember" to "Ember", "red" to "Red", "blue" to "Blue", "violet" to "Violet", "green" to "Green").forEach { (key, label) ->
                     FilterChip(
                         selected = accentPalette == key,
                         onClick = { onSetAccentPalette(key) },
