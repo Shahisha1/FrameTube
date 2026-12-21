@@ -15,7 +15,9 @@ import app.frame.video.core.provider.ProviderManager
 import app.frame.video.domain.playback.PlaybackQueue
 import app.frame.video.domain.playback.PlaybackQueueEntry
 import app.frame.video.domain.playback.PlaybackQueueMode
+import app.frame.video.domain.playback.PlaybackRepeatMode
 import app.frame.video.domain.playback.PlaybackQueueSnapshot
+import app.frame.video.domain.playback.PlaybackCompletionPolicy
 import app.frame.video.domain.playback.PlaybackRecoveryPolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -41,6 +43,8 @@ data class PlaybackSessionState(
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val queue: PlaybackQueueSnapshot = PlaybackQueueSnapshot(),
+    val sleepTimerRemainingMs: Long = 0L,
+    val repeatMode: PlaybackRepeatMode = PlaybackRepeatMode.OFF,
     val error: String? = null
 )
 
@@ -73,6 +77,8 @@ class PlaybackSession(
     private var requestGeneration = 0
     private var recoveryAttempts = 0
     private var recoveryVideoId: String? = null
+    private var autoplayEnabled = true
+    private var sleepTimerJob: Job? = null
 
     private val listener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -178,6 +184,52 @@ class PlaybackSession(
         requestQueueEntry(next)
     }
 
+    fun playQueueItem(index: Int) {
+        val entry = queue.snapshot().entries.getOrNull(index) ?: return
+        if (queue.select(entry.videoId)) requestQueueEntry(entry)
+    }
+
+    fun shuffleUpcomingQueue() {
+        queue.shuffleUpcoming()
+        publish()
+    }
+
+    fun cycleRepeatMode() {
+        val next = when (_state.value.repeatMode) {
+            PlaybackRepeatMode.OFF -> PlaybackRepeatMode.ALL
+            PlaybackRepeatMode.ALL -> PlaybackRepeatMode.ONE
+            PlaybackRepeatMode.ONE -> PlaybackRepeatMode.OFF
+        }
+        _state.value = _state.value.copy(repeatMode = next)
+    }
+
+    fun setAutoplayEnabled(enabled: Boolean) {
+        autoplayEnabled = enabled
+    }
+
+    fun startSleepTimer(durationMs: Long) {
+        val duration = durationMs.coerceIn(60_000L, 4 * 60 * 60 * 1_000L)
+        sleepTimerJob?.cancel()
+        _state.value = _state.value.copy(sleepTimerRemainingMs = duration)
+        sleepTimerJob = scope.launch {
+            var remaining = duration
+            while (remaining > 0L) {
+                delay(1_000L)
+                remaining = (remaining - 1_000L).coerceAtLeast(0L)
+                _state.value = _state.value.copy(sleepTimerRemainingMs = remaining)
+            }
+            player.pause()
+            publish()
+            sleepTimerJob = null
+        }
+    }
+
+    fun cancelSleepTimer() {
+        sleepTimerJob?.cancel()
+        sleepTimerJob = null
+        _state.value = _state.value.copy(sleepTimerRemainingMs = 0L)
+    }
+
     fun retryCurrent() {
         queue.snapshot().current?.let(::requestQueueEntry)
     }
@@ -213,6 +265,7 @@ class PlaybackSession(
 
     fun clearQueue() {
         queue.clear()
+        cancelSleepTimer()
         player.stop()
         player.clearMediaItems()
         _state.value = PlaybackSessionState(queue = queue.snapshot())
@@ -220,15 +273,37 @@ class PlaybackSession(
 
     fun release() {
         invalidatePendingResolution()
+        sleepTimerJob?.cancel()
         player.removeListener(listener)
         scope.cancel()
         player.release()
     }
 
     private fun advanceAfterCompletion() {
-        val mode = queue.snapshot().mode
-        if (mode == PlaybackQueueMode.SHORTS || mode == PlaybackQueueMode.USER || mode == PlaybackQueueMode.AUTOPLAY) {
-            playNext()
+        val snapshot = queue.snapshot()
+        if (snapshot.current != null &&
+            snapshot.mode != PlaybackQueueMode.SHORTS &&
+            _state.value.repeatMode == PlaybackRepeatMode.ONE
+        ) {
+            player.seekTo(0L)
+            player.play()
+            publish()
+            return
+        }
+        if (!PlaybackCompletionPolicy.shouldAdvance(snapshot.mode, autoplayEnabled, _state.value.repeatMode)) {
+            publish()
+            return
+        }
+        val next = queue.next()
+        if (next != null) {
+            requestQueueEntry(next)
+        } else if (_state.value.repeatMode == PlaybackRepeatMode.ALL &&
+            snapshot.mode in setOf(PlaybackQueueMode.USER, PlaybackQueueMode.AUTOPLAY) &&
+            snapshot.entries.isNotEmpty()
+        ) {
+            val first = snapshot.entries.first()
+            queue.select(first.videoId)
+            requestQueueEntry(first)
         } else publish()
     }
 

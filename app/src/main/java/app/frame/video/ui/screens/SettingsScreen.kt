@@ -73,6 +73,8 @@ fun SettingsScreen(
     mutedKeywords: String,
     maxPerChannel: Int,
     onSetFeedQuality: (Boolean, String, Int) -> Unit,
+    autoplayEnabled: Boolean,
+    onSetAutoplayEnabled: (Boolean) -> Unit,
     onImport: () -> Unit,
     onDeleteData: () -> Unit
 ) {
@@ -126,7 +128,14 @@ fun SettingsScreen(
             )
         }
 
-        SettingsSection("Playback", "SponsorBlock and playback preferences", Icons.Default.PlayArrow) {
+        SettingsSection("Playback", "Playback behaviour and SponsorBlock", Icons.Default.PlayArrow) {
+            SettingSwitch(
+                "Autoplay next video",
+                "Continue to the next recommended video when the current one ends.",
+                autoplayEnabled,
+                onCheckedChange = onSetAutoplayEnabled
+            )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             SettingSwitch(
                 "Enable automatic skipping",
                 "Frame checks the public SponsorBlock database for selected categories.",

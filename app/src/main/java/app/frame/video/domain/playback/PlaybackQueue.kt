@@ -1,5 +1,9 @@
 package app.frame.video.domain.playback
 
+import kotlin.random.Random
+
+enum class PlaybackRepeatMode { OFF, ALL, ONE }
+
 enum class PlaybackQueueMode {
     SINGLE,
     USER,
@@ -67,6 +71,15 @@ class PlaybackQueue {
         return snapshot()
     }
 
+    /** Randomizes only items after the current item; playback history stays in place. */
+    fun shuffleUpcoming(random: Random = Random.Default): PlaybackQueueSnapshot {
+        if (currentIndex < 0 || currentIndex >= entries.lastIndex) return snapshot()
+        val playedAndCurrent = entries.take(currentIndex + 1)
+        val upcoming = entries.drop(currentIndex + 1).shuffled(random)
+        entries = playedAndCurrent + upcoming
+        return snapshot()
+    }
+
     fun next(): PlaybackQueueEntry? {
         if (currentIndex < 0 || currentIndex >= entries.lastIndex) return null
         currentIndex += 1
@@ -108,5 +121,25 @@ class PlaybackQueue {
         currentIndex = -1
         mode = PlaybackQueueMode.SINGLE
         return snapshot()
+    }
+}
+
+
+/** Decides whether playback should advance after the current item ends. */
+object PlaybackCompletionPolicy {
+    fun shouldAdvance(mode: PlaybackQueueMode, autoplayEnabled: Boolean): Boolean = when (mode) {
+        PlaybackQueueMode.SHORTS, PlaybackQueueMode.USER -> true
+        PlaybackQueueMode.AUTOPLAY -> autoplayEnabled
+        PlaybackQueueMode.SINGLE -> false
+    }
+
+    fun shouldAdvance(
+        mode: PlaybackQueueMode,
+        autoplayEnabled: Boolean,
+        repeatMode: PlaybackRepeatMode
+    ): Boolean = when {
+        repeatMode == PlaybackRepeatMode.ONE && mode != PlaybackQueueMode.SHORTS -> true
+        repeatMode == PlaybackRepeatMode.ALL && mode in setOf(PlaybackQueueMode.USER, PlaybackQueueMode.AUTOPLAY) -> true
+        else -> shouldAdvance(mode, autoplayEnabled)
     }
 }

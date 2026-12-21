@@ -126,9 +126,11 @@ fun FrameApp(
     val hideShorts by container.preferences.hideShorts.collectAsStateWithLifecycle(initialValue = false)
     val mutedKeywords by container.preferences.mutedKeywords.collectAsStateWithLifecycle(initialValue = "")
     val maxPerChannel by container.preferences.maxPerChannel.collectAsStateWithLifecycle(initialValue = 3)
+    val autoplayEnabled by container.preferences.autoplayEnabled.collectAsStateWithLifecycle(initialValue = true)
     val accentPalette by container.preferences.accentPalette.collectAsStateWithLifecycle(initialValue = "red")
     val contentCountry by container.preferences.contentCountry.collectAsStateWithLifecycle(initialValue = "NP")
     LaunchedEffect(contentCountry) { app.frame.video.data.remote.newpipe.NewPipeClient.setContentCountry(contentCountry) }
+    LaunchedEffect(autoplayEnabled) { container.playbackSession.setAutoplayEnabled(autoplayEnabled) }
 
     val items = listOf(
         NavItem(Routes.HOME, "Home", Icons.Default.Home),
@@ -478,6 +480,8 @@ fun FrameApp(
                         mutedKeywords = mutedKeywords,
                         maxPerChannel = maxPerChannel,
                         onSetFeedQuality = { hide, keywords, limit -> scope.launch { container.preferences.setFeedQuality(hide, keywords, limit) } },
+                        autoplayEnabled = autoplayEnabled,
+                        onSetAutoplayEnabled = { enabled -> scope.launch { container.preferences.setAutoplayEnabled(enabled) } },
                         onImport = { openImport() },
                         onDeleteData = { library.deleteAll { } }
                     )

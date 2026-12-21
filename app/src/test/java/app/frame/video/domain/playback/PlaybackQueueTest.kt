@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.random.Random
 
 class PlaybackQueueTest {
     private fun item(id: String) = PlaybackQueueEntry(id, "Video $id")
@@ -45,6 +46,22 @@ class PlaybackQueueTest {
     }
 
     @Test
+    fun shuffleUpcomingKeepsPlayedItemsAndCurrentItemInPlace() {
+        val queue = PlaybackQueue()
+        queue.replace(
+            listOf(item("a"), item("b"), item("c"), item("d"), item("e")),
+            startIndex = 2,
+            mode = PlaybackQueueMode.USER
+        )
+
+        val shuffled = queue.shuffleUpcoming(Random(42))
+
+        assertEquals(listOf("a", "b", "c"), shuffled.entries.take(3).map { it.videoId })
+        assertEquals("c", shuffled.current?.videoId)
+        assertEquals(setOf("d", "e"), shuffled.entries.drop(3).map { it.videoId }.toSet())
+    }
+
+    @Test
     fun removeAndReorderKeepCurrentItemIdentity() {
         val queue = PlaybackQueue()
         queue.replace(listOf(item("a"), item("b"), item("c")), 1, PlaybackQueueMode.USER)
@@ -53,5 +70,30 @@ class PlaybackQueueTest {
         queue.removeAt(2)
         assertEquals("c", queue.snapshot().current?.videoId)
         assertFalse(queue.snapshot().hasNext)
+    }
+}
+
+
+class PlaybackCompletionPolicyTest {
+    @Test
+    fun autoplayQueueRespectsTheSavedPreference() {
+        assertTrue(PlaybackCompletionPolicy.shouldAdvance(PlaybackQueueMode.AUTOPLAY, true))
+        assertFalse(PlaybackCompletionPolicy.shouldAdvance(PlaybackQueueMode.AUTOPLAY, false))
+    }
+
+    @Test
+    fun userPlaylistsAndShortsContinueIndependentlyOfAutoplayPreference() {
+        assertTrue(PlaybackCompletionPolicy.shouldAdvance(PlaybackQueueMode.USER, false))
+        assertTrue(PlaybackCompletionPolicy.shouldAdvance(PlaybackQueueMode.SHORTS, false))
+        assertFalse(PlaybackCompletionPolicy.shouldAdvance(PlaybackQueueMode.SINGLE, true))
+    }
+
+    @Test
+    fun repeatModesOverrideAutoplayOnlyWhereExpected() {
+        assertTrue(PlaybackCompletionPolicy.shouldAdvance(PlaybackQueueMode.AUTOPLAY, false, PlaybackRepeatMode.ALL))
+        assertTrue(PlaybackCompletionPolicy.shouldAdvance(PlaybackQueueMode.USER, false, PlaybackRepeatMode.ALL))
+        assertTrue(PlaybackCompletionPolicy.shouldAdvance(PlaybackQueueMode.SINGLE, false, PlaybackRepeatMode.ONE))
+        assertTrue(PlaybackCompletionPolicy.shouldAdvance(PlaybackQueueMode.SHORTS, false, PlaybackRepeatMode.ONE))
+        assertFalse(PlaybackCompletionPolicy.shouldAdvance(PlaybackQueueMode.AUTOPLAY, false, PlaybackRepeatMode.OFF))
     }
 }
