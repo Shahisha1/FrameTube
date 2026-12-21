@@ -336,8 +336,9 @@ fun HistoryScreen(
     val attemptedMetadata = remember { mutableSetOf<String>() }
     LaunchedEffect(visibleHistory) {
         visibleHistory
-            .filter { (it.title == it.id || it.thumbnailUrl.isNullOrBlank()) && attemptedMetadata.add(it.id) }
+            .filter { it.title == it.id || it.thumbnailUrl.isNullOrBlank() }
             .take(12)
+            .filter { attemptedMetadata.add(it.id) }
             .forEach { video ->
                 try {
                     val metadata = withTimeoutOrNull(8_000) {
