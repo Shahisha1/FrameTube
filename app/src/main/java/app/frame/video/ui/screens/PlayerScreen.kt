@@ -816,11 +816,13 @@ private fun ExoSurface(
                     var axis = 0
                     var leftSide = true
                     var startPosition = 0L
+                    var startX = 0f
                     var startLevel = 0f
                     var pendingSeek: Long? = null
                     detectDragGestures(
                         onDragStart = { offset ->
                             leftSide = offset.x < playerSize.width / 2f
+                            startX = offset.x
                             totalDx = 0f
                             totalDy = 0f
                             axis = 0
@@ -837,7 +839,7 @@ private fun ExoSurface(
                                 if (abs(totalDx) > viewConfiguration.touchSlop || abs(totalDy) > viewConfiguration.touchSlop) {
                                     axis = when {
                                         abs(totalDx) > abs(totalDy) -> 1
-                                        offset.x in (playerSize.width * 0.30f)..(playerSize.width * 0.70f) -> 3
+                                        startX in (playerSize.width * 0.30f)..(playerSize.width * 0.70f) -> 3
                                         else -> 2
                                     }
                                     if (axis == 2) {
