@@ -351,6 +351,8 @@ fun FrameApp(
                 composable(Routes.LIBRARY) {
                     LibraryScreen(
                         vm = library,
+                        repository = container.library,
+                        metadataProvider = container.providerManager.metadataProvider("newpipe")!!,
                         downloads = container.downloads,
                         onOpenVideo = openVideo,
                         onOpenChannel = { nav.navigate(Routes.channel(it)) },
