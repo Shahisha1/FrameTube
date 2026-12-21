@@ -32,6 +32,9 @@ jobs:
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          # A token with Workflows permission is required when the tagged commit
+          # contains changes to files under .github/workflows/.
+          token: ${{ secrets.FRAME_RELEASE_TOKEN }}
 
       # Compile and test the exact source before creating a release tag.
       # This prevents a broken build from leaving a tag that cannot produce an APK.
