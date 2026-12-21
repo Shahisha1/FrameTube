@@ -43,7 +43,7 @@ class FramePreferences(private val context: Context) {
     val hideShorts: Flow<Boolean> = context.frameDataStore.data.map { it[hideShortsKey] ?: false }
     val mutedKeywords: Flow<String> = context.frameDataStore.data.map { it[mutedKeywordsKey].orEmpty() }
     val maxPerChannel: Flow<Int> = context.frameDataStore.data.map { (it[maxPerChannelKey] ?: 3).coerceIn(1, 10) }
-    val accentPalette: Flow<String> = context.frameDataStore.data.map { it[accentPaletteKey]?.takeIf { value -> value in ACCENT_PALETTES } ?: "red" }
+    val accentPalette: Flow<String> = context.frameDataStore.data.map { it[accentPaletteKey]?.takeIf { value -> value in ACCENT_PALETTES } ?: "ember" }
     val playbackSpeed: Flow<Float> = context.frameDataStore.data.map {
         PlaybackSpeed.normalize(it[playbackSpeedKey] ?: 1f)
     }
@@ -81,7 +81,7 @@ class FramePreferences(private val context: Context) {
     }
 
     suspend fun setAccentPalette(palette: String) {
-        context.frameDataStore.edit { it[accentPaletteKey] = palette.takeIf { it in ACCENT_PALETTES } ?: "red" }
+        context.frameDataStore.edit { it[accentPaletteKey] = palette.takeIf { it in ACCENT_PALETTES } ?: "ember" }
     }
 
     suspend fun setPlaybackSpeed(speed: Float) {
@@ -97,7 +97,7 @@ class FramePreferences(private val context: Context) {
     }
 
     companion object {
-        val ACCENT_PALETTES = setOf("red", "blue", "violet", "green")
+        val ACCENT_PALETTES = setOf("ember", "red", "blue", "violet", "green")
         val SPONSORBLOCK_CATEGORIES = setOf(
             "sponsor", "selfpromo", "interaction", "intro", "outro",
             "preview", "music_offtopic", "filler"

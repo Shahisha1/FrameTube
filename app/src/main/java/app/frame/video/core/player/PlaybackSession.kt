@@ -7,6 +7,9 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import app.frame.video.core.provider.PlaybackResolution
 import app.frame.video.core.provider.ProviderManager
 import app.frame.video.domain.playback.PlaybackQueue
@@ -48,7 +51,15 @@ class PlaybackSession(
     context: Context,
     private val providers: ProviderManager
 ) {
-    val player: ExoPlayer = ExoPlayer.Builder(context.applicationContext).build()
+    private val loadControl = DefaultLoadControl.Builder()
+        // Start quickly on mobile links, then keep a useful reserve for short drops.
+        .setBufferDurationsMs(15_000, 50_000, 1_000, 2_000)
+        .setPrioritizeTimeOverSizeThresholds(true)
+        .build()
+
+    val player: ExoPlayer = ExoPlayer.Builder(context.applicationContext)
+        .setLoadControl(loadControl)
+        .build()
     private val appContext = context.applicationContext
 
     private val queue = PlaybackQueue()
@@ -89,6 +100,14 @@ class PlaybackSession(
     }
 
     init {
+        player.setAudioAttributes(
+            AudioAttributes.Builder()
+                .setUsage(C.USAGE_MEDIA)
+                .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                .build(),
+            true
+        )
+        player.setHandleAudioBecomingNoisy(true)
         player.addListener(listener)
         scope.launch {
             // Only tick the position clock while audio/video is actually playing.
