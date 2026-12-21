@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -86,8 +87,13 @@ fun HomeScreen(
     onOpenShorts: (String?) -> Unit = {},
     hideShorts: Boolean = false,
     mutedKeywords: String = "",
-    maxPerChannel: Int = 3
+    maxPerChannel: Int = 3,
+    scrollToTopSignal: Int = 0
 ) {
+    val listState = rememberLazyListState()
+    LaunchedEffect(scrollToTopSignal) {
+        if (scrollToTopSignal > 0) listState.animateScrollToItem(0)
+    }
     val counts by vm.counts.collectAsStateWithLifecycle()
     val recent by vm.recent.collectAsStateWithLifecycle()
     val continueItems by vm.continueWatching.collectAsStateWithLifecycle()
@@ -126,6 +132,7 @@ fun HomeScreen(
     }
 
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 22.dp),
         verticalArrangement = Arrangement.spacedBy(0.dp)
@@ -215,6 +222,86 @@ fun HomeScreen(
                     metadataLine = videoMetadataLine(video),
                     onClick = { onOpenRecommendation(video.videoId, allRecommendations) }
                 )
+            }
+        }
+
+        if (!hideShorts) {
+            item {
+                when {
+                    feed.shortsVideos.isNotEmpty() -> Column(
+                        Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp)
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, bottom = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "Shorts",
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+                            TextButton(onClick = { onOpenShorts(null) }) { Text("See all") }
+                        }
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            items(feed.shortsVideos.take(12), key = { "short-${it.videoId}" }) { short ->
+                                Column(
+                                    Modifier.width(148.dp).clickable { onOpenShorts(short.videoId) },
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Box(
+                                        Modifier.fillMaxWidth().aspectRatio(9f / 16f)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                                    ) {
+                                        if (!short.thumbnailUrl.isNullOrBlank()) {
+                                            AsyncImage(
+                                                model = short.thumbnailUrl,
+                                                contentDescription = short.title,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        }
+                                        Text(
+                                            "SHORTS",
+                                            modifier = Modifier.align(Alignment.BottomStart).padding(7.dp)
+                                                .clip(RoundedCornerShape(4.dp))
+                                                .background(Color.Black.copy(alpha = 0.72f))
+                                                .padding(horizontal = 6.dp, vertical = 3.dp),
+                                            color = Color.White,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    Text(
+                                        short.title?.takeIf { it.isNotBlank() } ?: "Untitled Short",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        short.channelName?.takeIf { it.isNotBlank() } ?: "YouTube",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    feed.shortsLoading -> {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                            Text("Shorts", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                            Text("Finding short videos…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    else -> Unit
+                }
             }
         }
 

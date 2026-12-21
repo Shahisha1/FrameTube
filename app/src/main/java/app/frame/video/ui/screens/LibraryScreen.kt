@@ -43,6 +43,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.frame.video.data.download.DownloadStore
+import app.frame.video.domain.LibraryRepository
+import app.frame.video.domain.provider.VideoProvider
 import app.frame.video.ui.components.VideoThumbnail
 import app.frame.video.ui.viewmodel.DiscoveryViewModel
 import app.frame.video.ui.viewmodel.LibraryViewModel
@@ -54,6 +56,8 @@ private enum class LibrarySection(val label: String) {
 @Composable
 fun LibraryScreen(
     vm: LibraryViewModel,
+    repository: LibraryRepository,
+    metadataProvider: VideoProvider,
     downloads: DownloadStore,
     onOpenVideo: (String) -> Unit,
     onOpenChannel: (String) -> Unit,
@@ -100,7 +104,13 @@ fun LibraryScreen(
         }
         Box(Modifier.weight(1f)) {
             when (section) {
-                LibrarySection.HISTORY -> HistoryScreen(vm, onOpenVideo, onImport)
+                LibrarySection.HISTORY -> HistoryScreen(
+                    vm = vm,
+                    repository = repository,
+                    metadataProvider = metadataProvider,
+                    onOpenVideo = onOpenVideo,
+                    onImport = onImport
+                )
                 LibrarySection.PLAYLISTS -> PlaylistsScreen(vm, onOpenPlaylist, onImport)
                 LibrarySection.LIKED -> LikedScreen(vm, onOpenVideo, onImport)
                 LibrarySection.DOWNLOADS -> DownloadsScreen(downloads, onPlayDownload)

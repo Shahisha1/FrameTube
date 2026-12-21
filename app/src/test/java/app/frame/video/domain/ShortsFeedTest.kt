@@ -21,13 +21,15 @@ class ShortsFeedTest {
     fun flaggedItemIsShortEvenWithoutDuration() = assertTrue(video(null, flagged = true).isShortsCandidate())
 
     @Test
-    fun sixtySecondsOrLessIsShort() {
+    fun videosUpToThreeMinutesCanBeShorts() {
         assertTrue(video(45).isShortsCandidate())
         assertTrue(video(60).isShortsCandidate())
+        assertTrue(video(180).isShortsCandidate())
     }
 
     @Test
-    fun longerVideoIsNotShort() = assertFalse(video(61).isShortsCandidate())
+    fun videosLongerThanThreeMinutesAreNotShortUnlessFlagged() =
+        assertFalse(video(181).isShortsCandidate())
 
     @Test
     fun unknownOrLiveDurationIsNotShort() {

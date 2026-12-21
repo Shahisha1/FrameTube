@@ -107,6 +107,8 @@ fun FrameApp(
 ) {
     val nav = rememberNavController()
     var topMenuExpanded by remember { mutableStateOf(false) }
+    var homeScrollRequest by remember { mutableStateOf(0) }
+    var searchFocusRequest by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
     val library: LibraryViewModel = viewModel(factory = viewModelFactory { initializer { LibraryViewModel(container.library) } })
     val search: SearchViewModel = viewModel(factory = viewModelFactory { initializer { SearchViewModel(container.library, container.providerManager.metadataProvider("newpipe")!!) } })
@@ -257,10 +259,14 @@ fun FrameApp(
                                     androidx.compose.foundation.layout.Column(
                                         Modifier.weight(1f).height(62.dp)
                                             .clickable {
-                                                nav.navigate(item.route) {
-                                                    popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                                                    launchSingleTop = true
-                                                    restoreState = true
+                                                if (item.route == Routes.HOME && selected) {
+                                                    homeScrollRequest += 1
+                                                } else {
+                                                    nav.navigate(item.route) {
+                                                        popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                                                        launchSingleTop = true
+                                                        restoreState = true
+                                                    }
                                                 }
                                             },
                                         horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
@@ -276,7 +282,9 @@ fun FrameApp(
                             }
                         }
                         androidx.compose.material3.FloatingActionButton(
-                            onClick = openSearch,
+                            onClick = {
+                                if (isSearchDestination) searchFocusRequest += 1 else openSearch()
+                            },
                             modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter).size(44.dp),
                             shape = androidx.compose.foundation.shape.CircleShape,
                             containerColor = MaterialTheme.colorScheme.primary,
@@ -319,7 +327,8 @@ fun FrameApp(
                         },
                         hideShorts = hideShorts,
                         mutedKeywords = mutedKeywords,
-                        maxPerChannel = maxPerChannel
+                        maxPerChannel = maxPerChannel,
+                        scrollToTopSignal = homeScrollRequest
                     )
                 }
                 composable(Routes.SHORTS) {
@@ -342,6 +351,8 @@ fun FrameApp(
                 composable(Routes.LIBRARY) {
                     LibraryScreen(
                         vm = library,
+                        repository = container.library,
+                        metadataProvider = container.providerManager.metadataProvider("newpipe")!!,
                         downloads = container.downloads,
                         onOpenVideo = openVideo,
                         onOpenChannel = { nav.navigate(Routes.channel(it)) },
@@ -388,9 +399,25 @@ fun FrameApp(
                         onDeleted = { nav.popBackStack() }
                     )
                 }
-                composable(Routes.HISTORY) { HistoryScreen(library, openVideo, onImport = { openImport() }) }
+                composable(Routes.HISTORY) {
+                    HistoryScreen(
+                        vm = library,
+                        repository = container.library,
+                        metadataProvider = container.providerManager.metadataProvider("newpipe")!!,
+                        onOpenVideo = openVideo,
+                        onImport = { openImport() }
+                    )
+                }
                 composable(Routes.LIKED) { LikedScreen(library, openVideo, onImport = { openImport() }) }
-                composable(Routes.SEARCH) { SearchScreen(search, openVideo, onOpenChannel = { url -> nav.navigate(Routes.channel(url)) }, onBack = { nav.popBackStack() }) }
+                composable(Routes.SEARCH) {
+                    SearchScreen(
+                        search,
+                        openVideo,
+                        onOpenChannel = { url -> nav.navigate(Routes.channel(url)) },
+                        onBack = { nav.popBackStack() },
+                        focusSignal = searchFocusRequest
+                    )
+                }
                 composable(Routes.DOWNLOADS) { DownloadsScreen(container.downloads) { id -> nav.navigate(Routes.localPlayer(id)) } }
                 composable(Routes.SETTINGS) {
                     SettingsScreen(
