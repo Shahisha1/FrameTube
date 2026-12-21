@@ -456,7 +456,7 @@ fun SearchScreen(
                 onValueChange = vm::setQuery,
                 modifier = Modifier.weight(1f).focusRequester(focusRequester),
                 singleLine = true,
-                placeholder = { Text("Search YouTube") },
+                placeholder = { Text("Search videos, channels and playlists") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 trailingIcon = {
                     if (query.isNotEmpty()) IconButton(onClick = { vm.setQuery("") }) {

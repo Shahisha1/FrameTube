@@ -95,6 +95,10 @@ fun ShortsScreen(
     val scope = rememberCoroutineScope()
     val sessionState by session.state.collectAsStateWithLifecycle()
 
+    LaunchedEffect(discovery) {
+        discovery.ensureShortsLoaded()
+    }
+
     LaunchedEffect(shorts) {
         if (shorts.isNotEmpty()) {
             val activeIndex = shorts.indexOfFirst { it.videoId == sessionState.currentVideoId }
