@@ -33,6 +33,29 @@ jobs:
         with:
           fetch-depth: 0
 
+      # Compile and test the exact source before creating a release tag.
+      # This prevents a broken build from leaving a tag that cannot produce an APK.
+      - name: Set up Java 17 for release preflight
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle for release preflight
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x gradlew
+
+      - name: Preflight release compilation and unit tests
+        env:
+          RELEASE_VERSION: ${{ inputs.version || github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="${RELEASE_VERSION#v}"
+          ./gradlew --no-daemon clean testDebugUnitTest assembleRelease -PreleaseVersion="$VERSION"
+
       - name: Validate version and create tag when manually started
         id: version
         shell: bash
