@@ -2,6 +2,7 @@ package app.frame.video.core.player
 
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -71,6 +72,7 @@ class PlaybackSession(
         }
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = publish()
         override fun onPlayerError(error: PlaybackException) {
+            Log.w("FrameTube", "Player error ${error.errorCodeName} for ${player.currentMediaItem?.mediaId}", error)
             val currentId = player.currentMediaItem?.mediaId
             val entry = queue.snapshot().entries.firstOrNull { it.videoId == currentId } ?: queue.snapshot().current
             if (entry != null && PlaybackRecoveryPolicy.shouldRetry(error.errorCode, recoveryAttempts)) {
