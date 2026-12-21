@@ -30,6 +30,7 @@ class FramePreferences(private val context: Context) {
     private val maxPerChannelKey = intPreferencesKey("feed_max_per_channel")
     private val accentPaletteKey = stringPreferencesKey("accent_palette")
     private val playbackSpeedKey = floatPreferencesKey("playback_speed")
+    private val autoplayEnabledKey = booleanPreferencesKey("autoplay_enabled")
     private val deArrowEnabledKey = booleanPreferencesKey("dearrow_enabled")
     private val returnDislikeEnabledKey = booleanPreferencesKey("return_dislike_enabled")
 
@@ -50,6 +51,7 @@ class FramePreferences(private val context: Context) {
     val playbackSpeed: Flow<Float> = context.frameDataStore.data.map {
         PlaybackSpeed.normalize(it[playbackSpeedKey] ?: 1f)
     }
+    val autoplayEnabled: Flow<Boolean> = context.frameDataStore.data.map { it[autoplayEnabledKey] ?: true }
     val deArrowEnabled: Flow<Boolean> = context.frameDataStore.data.map { it[deArrowEnabledKey] ?: false }
     val returnDislikeEnabled: Flow<Boolean> = context.frameDataStore.data.map { it[returnDislikeEnabledKey] ?: false }
 
@@ -94,6 +96,10 @@ class FramePreferences(private val context: Context) {
 
     suspend fun setPlaybackSpeed(speed: Float) {
         context.frameDataStore.edit { it[playbackSpeedKey] = PlaybackSpeed.normalize(speed) }
+    }
+
+    suspend fun setAutoplayEnabled(enabled: Boolean) {
+        context.frameDataStore.edit { it[autoplayEnabledKey] = enabled }
     }
 
     suspend fun setDeArrow(enabled: Boolean) {

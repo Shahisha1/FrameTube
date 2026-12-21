@@ -42,6 +42,8 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
@@ -49,6 +51,7 @@ import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.filled.ThumbUpOffAlt
 import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -100,6 +103,9 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
+import androidx.media3.common.C
+import androidx.media3.common.Tracks
+import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.ui.PlayerView
 import app.frame.video.core.datastore.FramePreferences
 import app.frame.video.core.provider.PlaybackResolution
@@ -163,6 +169,7 @@ fun PlayerScreen(
     val sessionState by session.state.collectAsStateWithLifecycle()
     var showPlaylistPicker by remember(videoId) { mutableStateOf(false) }
     var showComments by remember(videoId) { mutableStateOf(false) }
+    var showQueue by remember(videoId) { mutableStateOf(false) }
     val liked by remember(videoId) { library.observeIsLiked(videoId) }.collectAsStateWithLifecycle(initialValue = false)
     var fullscreen by remember(videoId) { mutableStateOf(false) }
     val deArrowEnabled by preferences.deArrowEnabled.collectAsStateWithLifecycle(initialValue = false)
@@ -567,6 +574,7 @@ fun PlayerScreen(
                         Text("Up next", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Text(upcomingVideo?.title ?: "End of queue", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
                     }
+                    TextButton(onClick = { showQueue = true }) { Text("Queue · ${sessionState.queue.entries.size}") }
                     IconButton(onClick = session::playPrevious, enabled = sessionState.queue.hasPrevious) {
                         Icon(Icons.Default.SkipPrevious, contentDescription = "Play previous video")
                     }
@@ -614,6 +622,57 @@ fun PlayerScreen(
             videoThumbnailUrl = metadata?.thumbnailUrl,
             repository = library,
             onDismiss = { showPlaylistPicker = false }
+        )
+    }
+    if (showQueue) {
+        AlertDialog(
+            onDismissRequest = { showQueue = false },
+            title = { Text("Up next") },
+            text = {
+                Column(
+                    Modifier.fillMaxWidth().height(360.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    sessionState.queue.entries.forEachIndexed { index, entry ->
+                        val current = index == sessionState.queue.currentIndex
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                                .background(if (current) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+                                .padding(horizontal = 8.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (!entry.thumbnailUrl.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = entry.thumbnailUrl,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.size(width = 76.dp, height = 44.dp).clip(RoundedCornerShape(6.dp))
+                                )
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    entry.title.ifBlank { "Untitled video" },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal,
+                                    maxLines = 2
+                                )
+                                if (current) Text("Now playing", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            }
+                            TextButton(onClick = { session.playQueueItem(index); showQueue = false }) {
+                                Text(if (current) "Playing" else "Play")
+                            }
+                            IconButton(
+                                onClick = { session.removeFromQueue(index) },
+                                enabled = !current && sessionState.queue.entries.size > 1
+                            ) {
+                                Icon(Icons.Default.Close, contentDescription = "Remove from queue", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showQueue = false }) { Text("Done") } }
         )
     }
     if (showComments && comments.isNotEmpty()) {
@@ -669,6 +728,9 @@ private fun ExoSurface(
     var durationMs by remember(player) { mutableStateOf(0L) }
     var scrubbing by remember(player) { mutableStateOf(false) }
     var controlsVisible by remember(player) { mutableStateOf(true) }
+    var showTrackSettings by remember(player) { mutableStateOf(false) }
+    var showSleepTimer by remember(player) { mutableStateOf(false) }
+    val sessionState by session.state.collectAsStateWithLifecycle()
     var playerSize by remember { mutableStateOf(IntSize.Zero) }
     var dragHint by remember { mutableStateOf<String?>(null) }
     val activity = remember(context) { context.findActivity() }
@@ -946,13 +1008,21 @@ private fun ExoSurface(
             ) {
                 Icon(Icons.Default.ArrowBack, contentDescription = "Back to videos", tint = Color.White)
             }
-            if (onEnterPip != null) {
-                IconButton(
-                    onClick = onEnterPip,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
-                        .background(Color.Black.copy(alpha = 0.42f), CircleShape)
-                ) {
-                    Icon(Icons.Default.PictureInPictureAlt, contentDescription = "Play in picture-in-picture", tint = Color.White)
+            Row(
+                Modifier.align(Alignment.TopEnd).padding(8.dp)
+                    .background(Color.Black.copy(alpha = 0.42f), CircleShape),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = { showTrackSettings = true }) {
+                    Icon(Icons.Default.Settings, contentDescription = "Playback settings", tint = Color.White)
+                }
+                IconButton(onClick = { showSleepTimer = true }) {
+                    Icon(Icons.Default.Schedule, contentDescription = "Sleep timer", tint = Color.White)
+                }
+                if (onEnterPip != null) {
+                    IconButton(onClick = onEnterPip) {
+                        Icon(Icons.Default.PictureInPictureAlt, contentDescription = "Play in picture-in-picture", tint = Color.White)
+                    }
                 }
             }
             Row(
@@ -1041,7 +1111,158 @@ private fun ExoSurface(
             )
         }
     }
+    if (showSleepTimer) {
+        AlertDialog(
+            onDismissRequest = { showSleepTimer = false },
+            title = { Text("Sleep timer") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        if (sessionState.sleepTimerRemainingMs > 0L) {
+                            "Pauses playback in ${formatPlayerTime(sessionState.sleepTimerRemainingMs)}."
+                        } else "Pause playback automatically after:",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    listOf(15, 30, 45, 60, 90).forEach { minutes ->
+                        TextButton(
+                            onClick = {
+                                session.startSleepTimer(minutes * 60_000L)
+                                showSleepTimer = false
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("$minutes minutes") }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { session.cancelSleepTimer(); showSleepTimer = false }) {
+                    Text(if (sessionState.sleepTimerRemainingMs > 0L) "Cancel timer" else "Close")
+                }
+            }
+        )
+    }
+    if (showTrackSettings) {
+        val videoChoices = player.currentTracks.groups
+            .filter { it.type == C.TRACK_TYPE_VIDEO }
+            .flatMap { group ->
+                (0 until group.length).filter { group.isTrackSupported(it) }.map { index ->
+                    val format = group.getTrackFormat(index)
+                    PlayerTrackOption(group, index, format.height.takeIf { it > 0 }?.let { "${it}p" } ?: "Video", group.isTrackSelected(index))
+                }
+            }
+            .distinctBy { it.label }
+            .sortedByDescending { it.label.removeSuffix("p").toIntOrNull() ?: 0 }
+        val audioChoices = player.currentTracks.groups
+            .filter { it.type == C.TRACK_TYPE_AUDIO }
+            .flatMap { group ->
+                (0 until group.length).filter { group.isTrackSupported(it) }.map { index ->
+                    val format = group.getTrackFormat(index)
+                    val label = format.label?.takeIf { it.isNotBlank() }
+                        ?: format.language?.takeIf { it.isNotBlank() }
+                        ?: "Audio"
+                    PlayerTrackOption(group, index, label, group.isTrackSelected(index))
+                }
+            }
+        val textChoices = player.currentTracks.groups
+            .filter { it.type == C.TRACK_TYPE_TEXT }
+            .flatMap { group ->
+                (0 until group.length).filter { group.isTrackSupported(it) }.map { index ->
+                    val format = group.getTrackFormat(index)
+                    val label = format.label?.takeIf { it.isNotBlank() }
+                        ?: format.language?.takeIf { it.isNotBlank() }
+                        ?: "Subtitle"
+                    PlayerTrackOption(group, index, label, group.isTrackSelected(index))
+                }
+            }
+        AlertDialog(
+            onDismissRequest = { showTrackSettings = false },
+            title = { Text("Playback settings") },
+            text = {
+                Column(
+                    Modifier.fillMaxWidth().height(360.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text("Video quality", style = MaterialTheme.typography.titleSmall)
+                    TextButton(
+                        onClick = {
+                            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                                .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
+                                .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false)
+                                .build()
+                            showTrackSettings = false
+                        }
+                    ) { Text("Auto · recommended") }
+                    videoChoices.forEach { option ->
+                        TextButton(
+                            onClick = {
+                                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                                    .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false)
+                                    .setOverrideForType(TrackSelectionOverride(option.group.mediaTrackGroup, listOf(option.index)))
+                                    .build()
+                                showTrackSettings = false
+                            }
+                        ) { Text("${if (option.selected) "✓  " else ""}${option.label}") }
+                    }
+                    HorizontalDivider()
+                    Text("Audio", style = MaterialTheme.typography.titleSmall)
+                    TextButton(
+                        onClick = {
+                            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                                .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+                                .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
+                                .build()
+                            showTrackSettings = false
+                        }
+                    ) { Text("Auto") }
+                    audioChoices.forEach { option ->
+                        TextButton(
+                            onClick = {
+                                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                                    .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
+                                    .setOverrideForType(TrackSelectionOverride(option.group.mediaTrackGroup, listOf(option.index)))
+                                    .build()
+                                showTrackSettings = false
+                            }
+                        ) { Text("${if (option.selected) "✓  " else ""}${option.label}") }
+                    }
+                    HorizontalDivider()
+                    Text("Subtitles", style = MaterialTheme.typography.titleSmall)
+                    TextButton(
+                        onClick = {
+                            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                                .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                                .build()
+                            showTrackSettings = false
+                        }
+                    ) { Text("Off") }
+                    textChoices.forEach { option ->
+                        TextButton(
+                            onClick = {
+                                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                                    .setOverrideForType(TrackSelectionOverride(option.group.mediaTrackGroup, listOf(option.index)))
+                                    .build()
+                                showTrackSettings = false
+                            }
+                        ) { Text("${if (option.selected) "✓  " else ""}${option.label}") }
+                    }
+                    if (videoChoices.isEmpty()) Text("No alternate video qualities were provided by this stream.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (audioChoices.isEmpty()) Text("No alternate audio tracks were provided by this stream.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (textChoices.isEmpty()) Text("No subtitle tracks were provided by this stream.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            },
+            confirmButton = { TextButton(onClick = { showTrackSettings = false }) { Text("Done") } }
+        )
+    }
 }
+
+private data class PlayerTrackOption(
+    val group: Tracks.Group,
+    val index: Int,
+    val label: String,
+    val selected: Boolean
+)
 
 private tailrec fun Context.findActivity(): android.app.Activity? = when (this) {
     is android.app.Activity -> this

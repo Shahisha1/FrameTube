@@ -110,3 +110,13 @@ class PlaybackQueue {
         return snapshot()
     }
 }
+
+
+/** Decides whether playback should advance after the current item ends. */
+object PlaybackCompletionPolicy {
+    fun shouldAdvance(mode: PlaybackQueueMode, autoplayEnabled: Boolean): Boolean = when (mode) {
+        PlaybackQueueMode.SHORTS, PlaybackQueueMode.USER -> true
+        PlaybackQueueMode.AUTOPLAY -> autoplayEnabled
+        PlaybackQueueMode.SINGLE -> false
+    }
+}

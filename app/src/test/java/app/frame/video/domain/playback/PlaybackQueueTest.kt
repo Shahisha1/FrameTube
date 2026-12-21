@@ -55,3 +55,19 @@ class PlaybackQueueTest {
         assertFalse(queue.snapshot().hasNext)
     }
 }
+
+
+class PlaybackCompletionPolicyTest {
+    @Test
+    fun autoplayQueueRespectsTheSavedPreference() {
+        assertTrue(PlaybackCompletionPolicy.shouldAdvance(PlaybackQueueMode.AUTOPLAY, true))
+        assertFalse(PlaybackCompletionPolicy.shouldAdvance(PlaybackQueueMode.AUTOPLAY, false))
+    }
+
+    @Test
+    fun userPlaylistsAndShortsContinueIndependentlyOfAutoplayPreference() {
+        assertTrue(PlaybackCompletionPolicy.shouldAdvance(PlaybackQueueMode.USER, false))
+        assertTrue(PlaybackCompletionPolicy.shouldAdvance(PlaybackQueueMode.SHORTS, false))
+        assertFalse(PlaybackCompletionPolicy.shouldAdvance(PlaybackQueueMode.SINGLE, true))
+    }
+}
