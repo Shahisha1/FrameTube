@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -74,6 +75,7 @@ private fun compactVideoCount(value: Long): String = when {
     else -> value.toString()
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     vm: LibraryViewModel,
@@ -99,10 +101,22 @@ fun HomeScreen(
     val continueItems by vm.continueWatching.collectAsStateWithLifecycle()
     val feed by discovery.state.collectAsStateWithLifecycle()
     var selectedTopic by remember { mutableStateOf("All") }
-    val topics = remember(feed.topicQueries) { listOf("All") + feed.topicQueries }
+    val categories = remember(feed.topicQueries) {
+        listOf(
+            "All" to "All",
+            "Movies" to "movie trailers and scenes",
+            "Music" to "music videos",
+            "Gaming" to "gaming videos",
+            "News" to "latest news",
+            "Sports" to "sports highlights",
+            "Learning" to "educational videos",
+            "Podcasts" to "podcasts"
+        ) + feed.topicQueries.map { it to it }.distinctBy { it.second }
+    }
+    val categoryLabel = categories.firstOrNull { it.second == selectedTopic }?.first ?: selectedTopic
 
-    LaunchedEffect(topics) {
-        if (selectedTopic != "All" && selectedTopic !in topics) selectedTopic = "All"
+    LaunchedEffect(categories) {
+        if (selectedTopic != "All" && categories.none { it.second == selectedTopic }) selectedTopic = "All"
     }
     LaunchedEffect(selectedTopic, feed.topicVideos) {
         if (selectedTopic != "All" && selectedTopic !in feed.topicVideos && feed.topicLoading != selectedTopic) {
@@ -131,6 +145,11 @@ fun HomeScreen(
         continueItems.mapNotNull { item -> byId[item.videoId]?.let { item to it } }
     }
 
+    androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+        isRefreshing = feed.loading || feed.discoveryLoading || feed.shortsLoading,
+        onRefresh = discovery::refresh,
+        modifier = Modifier.fillMaxSize()
+    ) {
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
@@ -144,14 +163,14 @@ fun HomeScreen(
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                topics.forEach { topic ->
+                categories.forEach { (label, query) ->
                     FilterChip(
-                        selected = selectedTopic == topic,
+                        selected = selectedTopic == query,
                         onClick = {
-                            selectedTopic = topic
-                            if (topic != "All" && topic !in feed.topicVideos) discovery.loadTopic(topic)
+                            selectedTopic = query
+                            if (query != "All" && query !in feed.topicVideos) discovery.loadTopic(query)
                         },
-                        label = { Text(topic, maxLines = 1) },
+                        label = { Text(label, maxLines = 1) },
                         shape = RoundedCornerShape(8.dp),
                         colors = FilterChipDefaults.filterChipColors(
                             containerColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -166,7 +185,7 @@ fun HomeScreen(
 
         item {
             SectionHeading(
-                title = if (selectedTopic == "All") feed.discoveryContext ?: "Recommended for you" else "Topic: $selectedTopic",
+                title = if (selectedTopic == "All") feed.discoveryContext ?: "Recommended for you" else categoryLabel,
                 onRefresh = if (selectedTopic == "All") discovery::refresh else null
             )
         }
@@ -313,6 +332,7 @@ fun HomeScreen(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 18.dp)
             )
         }
+    }
     }
 }
 
