@@ -1,6 +1,10 @@
 package app.frame.video.data.remote.newpipe
 
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.Page
@@ -17,6 +21,7 @@ import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.channel.ChannelInfo
 import org.schabi.newpipe.extractor.channel.tabs.ChannelTabInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
+import java.util.concurrent.ConcurrentHashMap
 
 internal data class ExtractedSearchPage(
     val items: List<InfoItem>,
@@ -28,6 +33,22 @@ internal data class ExtractedSearchPage(
 internal object NewPipeClient {
     private val lock = Any()
     @Volatile private var initialized = false
+
+    // Metadata and playback often ask for the same StreamInfo at once.
+    // Share one extraction and keep a short-lived result for the other caller.
+    private data class CachedStream(val info: StreamInfo, val expiresAt: Long)
+    private val streamCache = ConcurrentHashMap<String, CachedStream>()
+    private val streamFlights = ConcurrentHashMap<String, Deferred<StreamInfo>>()
+    private val extractionScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private fun trimStreamCache(now: Long) {
+        streamCache.entries
+            .filter { it.value.expiresAt <= now }
+            .forEach { streamCache.remove(it.key, it.value) }
+        if (streamCache.size > MAX_STREAM_CACHE) {
+            streamCache.keys.take(streamCache.size - MAX_STREAM_CACHE).forEach(streamCache::remove)
+        }
+    }
 
     private fun ensureInitialized() {
         if (initialized) return
@@ -41,7 +62,29 @@ internal object NewPipeClient {
 
     suspend fun stream(videoId: String): StreamInfo = withContext(Dispatchers.IO) {
         ensureInitialized()
-        StreamInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$videoId")
+        val now = System.currentTimeMillis()
+        streamCache[videoId]?.let { cached ->
+            if (cached.expiresAt > now) return@withContext cached.info
+            streamCache.remove(videoId, cached)
+        }
+
+        val flight = streamFlights.compute(videoId) { _, active ->
+            if (active == null || active.isCompleted) {
+                extractionScope.async {
+                    val info = StreamInfo.getInfo(
+                        ServiceList.YouTube,
+                        "https://www.youtube.com/watch?v=$videoId"
+                    )
+                    val completedAt = System.currentTimeMillis()
+                    streamCache[videoId] = CachedStream(info, completedAt + STREAM_CACHE_TTL_MS)
+                    trimStreamCache(completedAt)
+                    info
+                }
+            } else active
+        }!!
+
+        flight.invokeOnCompletion { streamFlights.remove(videoId, flight) }
+        flight.await()
     }
 
     suspend fun search(query: String, contentFilter: String? = null): ExtractedSearchPage = withContext(Dispatchers.IO) {
@@ -104,4 +147,7 @@ internal object NewPipeClient {
         ensureInitialized()
         CommentsInfo.getMoreItems(ServiceList.YouTube, info, page)
     }
+
+    private const val STREAM_CACHE_TTL_MS = 30_000L
+    private const val MAX_STREAM_CACHE = 48
 }

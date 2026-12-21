@@ -26,6 +26,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -68,6 +69,7 @@ class PlaybackSession(
     val state: StateFlow<PlaybackSessionState> = _state.asStateFlow()
     private val playing = MutableStateFlow(false)
     private var resolutionJob: Job? = null
+    private var prefetchJob: Job? = null
     private var requestGeneration = 0
     private var recoveryAttempts = 0
     private var recoveryVideoId: String? = null
@@ -154,6 +156,7 @@ class PlaybackSession(
 
     fun appendToQueue(entries: List<PlaybackQueueEntry>) {
         queue.append(entries)
+        queue.snapshot().current?.let(::prefetchNext)
         publish()
     }
 
@@ -364,6 +367,31 @@ class PlaybackSession(
             queue = queue.snapshot(),
             error = null
         )
+        prefetchNext(entry)
+    }
+
+    /**
+     * Resolve the next regular queue item while the current video plays.
+     * The provider cache makes the later skip feel immediate without delaying
+     * the current video's startup.
+     */
+    private fun prefetchNext(current: PlaybackQueueEntry) {
+        prefetchJob?.cancel()
+        val snapshot = queue.snapshot()
+        if (snapshot.mode !in setOf(PlaybackQueueMode.USER, PlaybackQueueMode.AUTOPLAY)) return
+        val next = snapshot.entries.getOrNull(snapshot.currentIndex + 1) ?: return
+        if (next.videoId == current.videoId) return
+        prefetchJob = scope.launch {
+            try {
+                withTimeoutOrNull(10_000L) {
+                    providers.prefetchPlayback(next.videoId)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.d("FrameTube", "Next video prefetch skipped", error)
+            }
+        }
     }
 
     private fun ensurePlaybackService() {
