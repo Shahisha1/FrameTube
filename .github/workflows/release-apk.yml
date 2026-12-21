@@ -12,62 +12,43 @@ on:
         type: string
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: release-${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref }}
   cancel-in-progress: false
 
 jobs:
-  prepare:
-    name: Prepare release tag
+  release:
+    name: Build and publish signed APK
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    outputs:
-      tag: ${{ steps.version.outputs.tag }}
-      value: ${{ steps.version.outputs.value }}
     steps:
       - name: Check out source
         uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          # A token with Workflows permission is required when the tagged commit
-          # contains changes to files under .github/workflows/.
-          token: ${{ secrets.FRAME_RELEASE_TOKEN }}
 
-      # Compile and test the exact source before creating a release tag.
-      # This prevents a broken build from leaving a tag that cannot produce an APK.
-      - name: Set up Java 17 for release preflight
+      - name: Set up Java 17
         uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Gradle for release preflight
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
       - name: Make Gradle wrapper executable
         run: chmod +x gradlew
 
-      - name: Preflight release compilation and unit tests
-        env:
-          RELEASE_VERSION: ${{ inputs.version || github.ref_name }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          VERSION="${RELEASE_VERSION#v}"
-          ./gradlew --no-daemon clean testDebugUnitTest assembleRelease -PreleaseVersion="$VERSION"
-
-      - name: Validate version and create tag when manually started
+      - name: Validate release version
         id: version
         shell: bash
         env:
           INPUT_VERSION: ${{ inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
 
-          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
             if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
               echo "::error::Start manual releases from the main branch."
               exit 1
@@ -81,45 +62,17 @@ jobs:
               echo "::error::Tag $RELEASE_TAG already exists. Choose a new version."
               exit 1
             fi
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git tag -a "$RELEASE_TAG" -m "FrameTube $RELEASE_TAG"
-            git push origin "$RELEASE_TAG"
           else
-            RELEASE_TAG="$GITHUB_REF_NAME"
+            RELEASE_TAG="$REF_NAME"
           fi
 
-          if [[ ! "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$ ]]; then
+          if [[ ! "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9]*)$ ]]; then
             echo "::error::Expected a version tag in vMAJOR.MINOR.PATCH format; received '$RELEASE_TAG'."
             exit 1
           fi
 
           echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
           echo "value=${RELEASE_TAG#v}" >> "$GITHUB_OUTPUT"
-
-  build:
-    name: Build signed release APK
-    needs: prepare
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - name: Check out tagged source
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.prepare.outputs.tag }}
-
-      - name: Set up Java 17
-        uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6
-
-      - name: Make Gradle wrapper executable
-        run: chmod +x gradlew
 
       - name: Check release signing secrets and decode keystore
         shell: bash
@@ -136,7 +89,7 @@ jobs:
           [[ -n "$KEY_ALIAS" ]] || missing+=("FRAME_RELEASE_KEY_ALIAS")
           [[ -n "$KEY_PASSWORD" ]] || missing+=("FRAME_RELEASE_KEY_PASSWORD")
           if (( ${#missing[@]} > 0 )); then
-            printf '::error::Release signing is not configured. Add these repository Actions secrets: %s\n' "${missing[*]}"
+            printf '::error::Release signing is not configured. Add these repository Actions secrets: %s\\n' "${missing[*]}"
             exit 1
           fi
 
@@ -156,19 +109,21 @@ jobs:
           fi
           echo "FRAME_RELEASE_STORE_FILE=$KEYSTORE_PATH" >> "$GITHUB_ENV"
 
-      - name: Run unit tests and assemble release APK
+      # Build and test only once. Avoiding clean preserves Gradle's restored build
+      # cache and lets Gradle skip unchanged work on repeat runs.
+      - name: Run unit tests and assemble signed release APK
         env:
           FRAME_RELEASE_STORE_PASSWORD: ${{ secrets.FRAME_RELEASE_KEYSTORE_PASSWORD }}
           FRAME_RELEASE_KEY_ALIAS: ${{ secrets.FRAME_RELEASE_KEY_ALIAS }}
           FRAME_RELEASE_KEY_PASSWORD: ${{ secrets.FRAME_RELEASE_KEY_PASSWORD }}
         run: |
-          ./gradlew --no-daemon clean testDebugUnitTest assembleRelease -PreleaseVersion="${{ needs.prepare.outputs.value }}"
+          ./gradlew --no-daemon --build-cache testDebugUnitTest assembleRelease -PreleaseVersion="${{ steps.version.outputs.value }}"
 
       - name: Verify APK exists and prepare release asset
         id: apk
         shell: bash
         env:
-          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
         run: |
           set -euo pipefail
           APK_DIR="app/build/outputs/apk/release"
@@ -188,60 +143,46 @@ jobs:
           cp "${apks[0]}" "$ASSET"
           echo "path=$ASSET" >> "$GITHUB_OUTPUT"
 
+      # For a manual release, create the tag only after the APK has built
+      # successfully. GITHUB_TOKEN avoids starting a second tag-push workflow.
+      - name: Create tag for manual release
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$RELEASE_TAG" -m "FrameTube $RELEASE_TAG"
+          git push origin "$RELEASE_TAG"
+
       - name: Upload release APK artifact
         uses: actions/upload-artifact@v7
         with:
-          name: FrameTube-${{ needs.prepare.outputs.tag }}
+          name: FrameTube-${{ steps.version.outputs.tag }}
           path: ${{ steps.apk.outputs.path }}
           if-no-files-found: error
           retention-days: 7
 
-  publish:
-    name: Create GitHub Release and attach APK
-    needs: [prepare, build]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Download built APK
-        uses: actions/download-artifact@v7
-        with:
-          name: FrameTube-${{ needs.prepare.outputs.tag }}
-          path: release-assets
-
-      - name: Verify release asset
-        shell: bash
-        run: |
-          set -euo pipefail
-          mapfile -t apks < <(find release-assets -maxdepth 1 -type f -name '*.apk' -size +0c -print)
-          if (( ${#apks[@]} != 1 )); then
-            echo "::error::Expected exactly one non-empty APK artifact to publish."
-            exit 1
-          fi
-
-      - name: Create release and upload APK
+      - name: Create GitHub Release and attach APK
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
         run: |
-          # Manual dispatch creates and pushes the tag with FRAME_RELEASE_TOKEN.
-          # That push also triggers this workflow's tag-push event. Both runs can
-          # reach publish, so make publication safe when the release already exists.
           if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Release $RELEASE_TAG already exists; checking its APK asset."
             if ! gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -Fxq "FrameTube-$RELEASE_TAG.apk"; then
-              gh release upload "$RELEASE_TAG" release-assets/*.apk --repo "$GITHUB_REPOSITORY"
+              gh release upload "$RELEASE_TAG" "${{ steps.apk.outputs.path }}" --repo "$GITHUB_REPOSITORY"
             else
               echo "FrameTube-$RELEASE_TAG.apk is already published; leaving the existing release untouched."
             fi
           else
-            gh release create "$RELEASE_TAG" release-assets/*.apk \
+            gh release create "$RELEASE_TAG" "${{ steps.apk.outputs.path }}" \
               --repo "$GITHUB_REPOSITORY" \
               --verify-tag \
               --title "FrameTube $RELEASE_TAG" \
               --generate-notes || {
-                # Another workflow run may have created the release between the
-                # existence check and create. Treat that race as a successful publish.
                 gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null
                 echo "Release $RELEASE_TAG was created by another workflow run."
               }

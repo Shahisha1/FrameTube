@@ -10,6 +10,11 @@ on:
 permissions:
   contents: read
 
+# New commits supersede older CI runs for the same PR or branch.
+concurrency:
+  group: android-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -27,7 +32,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: Run unit tests and assemble the debug APK
-        run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
+        run: ./gradlew --no-daemon --build-cache testDebugUnitTest assembleDebug
 
       - name: Verify a non-empty debug APK was generated
         shell: bash
