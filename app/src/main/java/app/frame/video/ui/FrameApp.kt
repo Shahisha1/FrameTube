@@ -1,5 +1,9 @@
 package app.frame.video.ui
 
+import androidx.compose.material3.FloatingActionButtonDefaults
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -119,6 +123,7 @@ fun FrameApp(
     val items = listOf(
         NavItem(Routes.HOME, "Home", Icons.Default.Home),
         NavItem(Routes.SHORTS, "Shorts", Icons.Default.PlayArrow),
+        NavItem(Routes.SEARCH, "Search", Icons.Default.Search),
         NavItem(Routes.SUBSCRIPTIONS, "Subscriptions", Icons.Default.Subscriptions),
         NavItem(Routes.LIBRARY, "Library", Icons.Default.VideoLibrary)
     )
@@ -178,16 +183,20 @@ fun FrameApp(
                     }
                 },
                 actions = {
-                    IconButton(onClick = openSearch) { Icon(Icons.Default.Search, contentDescription = "Search videos") }
+                    IconButton(onClick = { nav.navigate(Routes.DOWNLOADS) }) {
+                        Icon(Icons.Default.Download, contentDescription = "Downloads")
+                    }
+                    IconButton(onClick = { nav.navigate(Routes.HISTORY) }) {
+                        Icon(Icons.Default.Refresh, contentDescription = "History")
+                    }
                     Box {
                         IconButton(onClick = { topMenuExpanded = true }) {
                             Icon(Icons.Default.MoreVert, contentDescription = "More options")
                         }
                         DropdownMenu(expanded = topMenuExpanded, onDismissRequest = { topMenuExpanded = false }) {
                             DropdownMenuItem(
-                                text = { Text("Downloads") },
-                                leadingIcon = { Icon(Icons.Default.Download, contentDescription = null) },
-                                onClick = { topMenuExpanded = false; nav.navigate(Routes.DOWNLOADS) }
+                                text = { Text("Cast") },
+                                onClick = { topMenuExpanded = false }
                             )
                             DropdownMenuItem(
                                 text = { Text("Settings") },
@@ -218,33 +227,66 @@ fun FrameApp(
                         onOpen = { openVideo(miniEntry.videoId) }
                     )
                 }
-                if (showNavigation) NavigationBar(
-                modifier = Modifier.height(64.dp),
-                containerColor = if (isShortsDestination) Color.Black else MaterialTheme.colorScheme.background,
-                contentColor = if (isShortsDestination) Color.White else MaterialTheme.colorScheme.onSurface,
-                tonalElevation = 0.dp
-            ) {
-                items.forEach { item ->
-                    NavigationBarItem(
-                        selected = destination?.hierarchy?.any { it.route == item.route } == true,
-                        onClick = {
-                            nav.navigate(item.route) {
-                                popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
+                if (showNavigation) {
+                    androidx.compose.foundation.layout.Box(
+                        Modifier.fillMaxWidth().height(76.dp)
+                            .background(MaterialTheme.colorScheme.background)
+                    ) {
+                        androidx.compose.foundation.layout.Row(
+                            Modifier.fillMaxWidth().align(androidx.compose.ui.Alignment.BottomCenter)
+                                .height(62.dp)
+                                .background(MaterialTheme.colorScheme.background)
+                                .padding(horizontal = 4.dp),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                        ) {
+                            items.forEachIndexed { index, item ->
+                                val selected = destination?.hierarchy?.any { it.route == item.route } == true
+                                if (index == 2) {
+                                    androidx.compose.foundation.layout.Box(
+                                        Modifier.weight(1f).height(62.dp),
+                                        contentAlignment = androidx.compose.ui.Alignment.Center
+                                    ) {
+                                        androidx.compose.foundation.layout.Column(
+                                            horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                                            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp),
+                                            modifier = Modifier.padding(top = 22.dp)
+                                        ) {
+                                            Text("Search", style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                } else {
+                                    androidx.compose.foundation.layout.Column(
+                                        Modifier.weight(1f).height(62.dp)
+                                            .clickable {
+                                                nav.navigate(item.route) {
+                                                    popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                                                    launchSingleTop = true
+                                                    restoreState = true
+                                                }
+                                            },
+                                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
+                                    ) {
+                                        Icon(item.icon, contentDescription = item.label,
+                                            tint = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(22.dp))
+                                        Text(item.label, maxLines = 1, style = MaterialTheme.typography.labelSmall,
+                                            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
                             }
-                        },
-                        icon = { Icon(item.icon, contentDescription = item.label) },
-                        label = { Text(item.label, maxLines = 1) },
-                        alwaysShowLabel = true,
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = if (isShortsDestination) Color.White else MaterialTheme.colorScheme.onSurface,
-                                selectedTextColor = if (isShortsDestination) Color.White else MaterialTheme.colorScheme.onSurface,
-                                unselectedIconColor = if (isShortsDestination) Color.White.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onSurface,
-                                unselectedTextColor = if (isShortsDestination) Color.White.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onSurfaceVariant,
-                                indicatorColor = if (isShortsDestination) Color.Black else MaterialTheme.colorScheme.background
-                            )
-                        )
+                        }
+                        androidx.compose.material3.FloatingActionButton(
+                            onClick = openSearch,
+                            modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter).size(44.dp),
+                            shape = androidx.compose.foundation.shape.CircleShape,
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = Color.White,
+                            elevation = androidx.compose.material3.FloatingActionButtonDefaults.elevation(4.dp, 4.dp)
+                        ) {
+                            Icon(Icons.Default.Search, contentDescription = "Search videos", modifier = Modifier.size(22.dp))
+                        }
                     }
                 }
             }
