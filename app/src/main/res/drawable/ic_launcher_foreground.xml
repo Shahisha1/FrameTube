@@ -5,5 +5,5 @@
     <path android:pathData="M66,38 L74,38 L74,46" android:strokeColor="#FFF1F1F1" android:strokeWidth="3.5" android:strokeLineCap="round" android:strokeLineJoin="round" />
     <path android:pathData="M74,62 L74,70 L66,70" android:strokeColor="#FFF1F1F1" android:strokeWidth="3.5" android:strokeLineCap="round" android:strokeLineJoin="round" />
     <path android:pathData="M42,70 L34,70 L34,62" android:strokeColor="#FFF1F1F1" android:strokeWidth="3.5" android:strokeLineCap="round" android:strokeLineJoin="round" />
-    <path android:pathData="M48,46 L48,62 L61,54 Z" android:fillColor="#FFFF514B" />
+    <path android:pathData="M48,46 L48,62 L61,54 Z" android:fillColor="#FFFF795E" />
 </vector>

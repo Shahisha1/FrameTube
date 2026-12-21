@@ -15,6 +15,10 @@ class HomeRecommendationEngineTest {
         val keyboardQueries = HomeRecommendationEngine.buildQueries(
             listOf("A quiet mechanical keyboard build")
         )
+        val searchQueries = HomeRecommendationEngine.buildQueries(
+            emptyList(),
+            recentSearches = listOf("Kotlin Compose")
+        )
 
         assertTrue(gamingQueries.any { it.contains("gaming pc") })
         assertTrue(keyboardQueries.any { it.contains("mechanical keyboard") })
