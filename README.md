@@ -18,9 +18,12 @@
 
 | | |
 |---|---|
-| **Watch** | Search videos, channels and playlists. Play streams, resume where you left off, change speed. |
+| **Watch** | Search videos, channels and playlists. Play streams, resume where you left off, change speed, use picture-in-picture, gestures and background playback with a mini-player. |
+| **Details** | Chapters from descriptions, public comments, related videos, playlists and a shared user queue. |
+| **Community data** | Optional DeArrow titles and Return YouTube Dislike counts. Both are off by default and never block playback. |
 | **SponsorBlock** | Skip community-submitted segments, with a switch for each category. Off by default. |
-| **Library** | Subscriptions, likes, history and playlists, all stored on your device. |
+| **Home and channels** | Continue watching shelf, topic chips from recent watch titles, subscribed uploads and channel Home/Videos/Shorts tabs. |
+| **Library** | Subscriptions, likes, history and playlists, all stored on your device. Playlist save and play-all queue. |
 | **Subscriptions feed** | Recent uploads from channels you follow, with filters for Shorts, muted words and repeat uploads. |
 | **Takeout import** | Bring in your subscriptions and playlists from Google Takeout after a preview. |
 | **Downloads** | Save direct video files from sources that allow it. YouTube streams are blocked. |
@@ -29,7 +32,7 @@
 ## Privacy
 
 > [!NOTE]
-> There is no sign-in and nothing syncs to a Google account. The feed is a filtered view of public uploads, not a personal recommendation profile. When SponsorBlock is on, only the current video ID is sent to its public API.
+> There is no sign-in and nothing syncs to a Google account. The feed is a filtered view of public uploads, not a personal recommendation profile. When SponsorBlock, DeArrow or Return YouTube Dislike is on, only the current video ID is sent to its public API. Comments use public NewPipe extraction and are not stored.
 
 ## Build
 

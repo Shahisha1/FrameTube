@@ -1,5 +1,6 @@
 package app.frame.video.ui.screens
 
+import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -8,10 +9,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,11 +23,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -38,6 +37,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,19 +47,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.frame.video.data.local.VideoEntity
 import app.frame.video.domain.provider.VideoMetadataResult
 import app.frame.video.ui.viewmodel.DiscoveryViewModel
 import app.frame.video.ui.viewmodel.LibraryViewModel
 import coil.compose.AsyncImage
-import android.content.Intent
-
-private val discoveryTopics = listOf("All", "Music", "Gaming", "Mixes", "Live", "Technology", "Learning", "Recently uploaded")
 
 fun videoMetadataLine(video: VideoMetadataResult): String? {
     val parts = buildList {
@@ -93,17 +90,41 @@ fun HomeScreen(
 ) {
     val counts by vm.counts.collectAsStateWithLifecycle()
     val recent by vm.recent.collectAsStateWithLifecycle()
+    val continueItems by vm.continueWatching.collectAsStateWithLifecycle()
     val feed by discovery.state.collectAsStateWithLifecycle()
     var selectedTopic by remember { mutableStateOf("All") }
-    val recommendations = remember(feed.discoveredVideos, feed.videos, hideShorts, mutedKeywords, maxPerChannel) {
+    val topics = remember(feed.topicQueries) { listOf("All") + feed.topicQueries }
+
+    LaunchedEffect(topics) {
+        if (selectedTopic != "All" && selectedTopic !in topics) selectedTopic = "All"
+    }
+    LaunchedEffect(selectedTopic, feed.topicVideos) {
+        if (selectedTopic != "All" && selectedTopic !in feed.topicVideos && feed.topicLoading != selectedTopic) {
+            discovery.loadTopic(selectedTopic)
+        }
+    }
+
+    val allRecommendations = remember(feed.discoveredVideos, feed.videos, hideShorts, mutedKeywords, maxPerChannel) {
         app.frame.video.domain.filterRecommendations(
             feed.discoveredVideos.filterNot { candidate -> feed.videos.any { it.videoId == candidate.videoId } },
             hideShorts, mutedKeywords, maxPerChannel
         ).take(24)
     }
+    val topicRecommendations = remember(selectedTopic, feed.topicVideos[selectedTopic], hideShorts, mutedKeywords, maxPerChannel) {
+        if (selectedTopic == "All") emptyList() else {
+            feed.topicVideos[selectedTopic]?.let {
+                app.frame.video.domain.filterRecommendations(it, hideShorts, mutedKeywords, maxPerChannel).take(24)
+            }.orEmpty()
+        }
+    }
     val subscribedUploads = remember(feed.videos, hideShorts, mutedKeywords, maxPerChannel) {
         app.frame.video.domain.filterRecommendations(feed.videos, hideShorts, mutedKeywords, maxPerChannel).take(8)
     }
+    val continueVideos = remember(continueItems, recent) {
+        val byId = recent.associateBy { it.id }
+        continueItems.mapNotNull { item -> byId[item.videoId]?.let { item to it } }
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 22.dp),
@@ -116,15 +137,12 @@ fun HomeScreen(
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                discoveryTopics.forEach { topic ->
+                topics.forEach { topic ->
                     FilterChip(
                         selected = selectedTopic == topic,
                         onClick = {
                             selectedTopic = topic
-                            when (topic) {
-                                "All" -> discovery.refresh()
-                                else -> onExploreTopic(topic.lowercase())
-                            }
+                            if (topic != "All" && topic !in feed.topicVideos) discovery.loadTopic(topic)
                         },
                         label = { Text(topic, maxLines = 1) },
                         shape = RoundedCornerShape(8.dp),
@@ -242,35 +260,60 @@ fun HomeScreen(
             }
         }
 
-        if (recent.isNotEmpty()) {
+        if (continueVideos.isNotEmpty()) {
             item {
                 SectionHeading("Continue watching", onRefresh = null)
-            }
-            items(recent.take(4), key = { "recent-" + it.id }) { video ->
-                HomeVideoItem(
-                    videoId = video.id,
-                    title = video.title,
-                    thumbnail = video.thumbnailUrl,
-                    channel = "Continue watching",
-                    duration = video.durationSeconds,
-                    onClick = { onOpenVideo(video.id) }
-                )
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(continueVideos, key = { "continue-" + it.first.videoId }) { (item, video) ->
+                        ContinueWatchingCard(
+                            video = video,
+                            progress = item.progress,
+                            onClick = { onOpenVideo(video.id) }
+                        )
+                    }
+                }
             }
         }
 
         item {
             SectionHeading(
-                feed.discoveryContext ?: "Recommended for you",
-                onRefresh = discovery::refresh
+                title = if (selectedTopic == "All") feed.discoveryContext ?: "Recommended for you" else "Topic: $selectedTopic",
+                onRefresh = if (selectedTopic == "All") discovery::refresh else null
             )
         }
         when {
-            feed.discoveryLoading && recommendations.isEmpty() -> item {
-                Box(Modifier.fillMaxWidth().padding(vertical = 44.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
+            selectedTopic != "All" -> {
+                val topicLoading = feed.topicLoading == selectedTopic
+                when {
+                    topicLoading && topicRecommendations.isEmpty() -> item { HomeLoadingSkeleton(count = 2) }
+                    topicRecommendations.isEmpty() -> item {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(feed.topicError ?: "No videos are available for this topic right now.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = { discovery.loadTopic(selectedTopic) }) { Text("Try again") }
+                                OutlinedButton(onClick = { onExploreTopic(selectedTopic) }) { Text("Search this topic") }
+                            }
+                        }
+                    }
+                    else -> items(topicRecommendations, key = { "topic-" + it.videoId }) { video ->
+                        HomeVideoItem(
+                            videoId = video.videoId,
+                            title = video.title?.takeIf { it.isNotBlank() } ?: "Untitled video",
+                            thumbnail = video.thumbnailUrl,
+                            channel = video.channelName ?: "YouTube",
+                            duration = video.durationSeconds,
+                            channelAvatar = video.channelAvatarUrl,
+                            metadataLine = videoMetadataLine(video),
+                            onClick = { onOpenRecommendation(video.videoId, topicRecommendations) }
+                        )
+                    }
                 }
             }
-            recommendations.isEmpty() -> item {
+            feed.discoveryLoading && allRecommendations.isEmpty() -> item { HomeLoadingSkeleton() }
+            allRecommendations.isEmpty() -> item {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(feed.discoveryError ?: "No videos are available right now.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -282,7 +325,7 @@ fun HomeScreen(
                     }
                 }
             }
-            else -> items(recommendations, key = { "recommendation-" + it.videoId }) { video ->
+            else -> items(allRecommendations, key = { "recommendation-" + it.videoId }) { video ->
                 HomeVideoItem(
                     videoId = video.videoId,
                     title = video.title?.takeIf { it.isNotBlank() } ?: "Untitled video",
@@ -291,7 +334,7 @@ fun HomeScreen(
                     duration = video.durationSeconds,
                     channelAvatar = video.channelAvatarUrl,
                     metadataLine = videoMetadataLine(video),
-                    onClick = { onOpenRecommendation(video.videoId, recommendations) }
+                    onClick = { onOpenRecommendation(video.videoId, allRecommendations) }
                 )
             }
         }
@@ -303,6 +346,90 @@ fun HomeScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 18.dp)
             )
+        }
+    }
+}
+
+@Composable
+private fun ContinueWatchingCard(
+    video: VideoEntity,
+    progress: Float,
+    onClick: () -> Unit
+) {
+    Column(
+        Modifier.width(224.dp).clickable(onClickLabel = "Resume video", onClick = onClick),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                .clip(RoundedCornerShape(9.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+        ) {
+            if (!video.thumbnailUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = video.thumbnailUrl,
+                    contentDescription = video.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp)
+                    .background(Color.Black.copy(alpha = 0.45f))
+            ) {
+                Box(
+                    Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(3.dp)
+                        .background(MaterialTheme.colorScheme.primary)
+                )
+            }
+        }
+        Text(
+            video.title.takeIf { it.isNotBlank() && it != video.id } ?: "Video ${video.id}",
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            "Tap to resume",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun HomeLoadingSkeleton(count: Int = 3) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        repeat(count) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(
+                        Modifier.size(38.dp).clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                    )
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Box(
+                            Modifier.fillMaxWidth(0.85f).height(14.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                        )
+                        Box(
+                            Modifier.fillMaxWidth(0.55f).height(11.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
+                        )
+                    }
+                }
+            }
         }
     }
 }

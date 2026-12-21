@@ -13,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.OpenInNew
@@ -60,6 +61,10 @@ fun SettingsScreen(
     sponsorBlockEnabled: Boolean,
     sponsorBlockCategories: Set<String>,
     onSetSponsorBlock: (Boolean, Set<String>) -> Unit,
+    deArrowEnabled: Boolean,
+    returnDislikeEnabled: Boolean,
+    onSetDeArrow: (Boolean) -> Unit,
+    onSetReturnDislike: (Boolean) -> Unit,
     hideShorts: Boolean,
     mutedKeywords: String,
     maxPerChannel: Int,
@@ -132,6 +137,25 @@ fun SettingsScreen(
             }
             Text("When enabled, the SponsorBlock service receives the current video ID and your network IP address. No FrameTube account or library data is sent.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("Segment timing is community-submitted and may be inaccurate.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+
+        SettingsSection("Viewing", "Optional community title and rating data", Icons.Default.Info) {
+            SettingSwitch(
+                "DeArrow titles",
+                "Replace clickbait titles with community-submitted ones when available.",
+                deArrowEnabled,
+                onCheckedChange = onSetDeArrow
+            )
+            Text("When enabled, FrameTube sends the current video ID to sponsor.ajay.app. No account or library data is sent.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            SettingSwitch(
+                "Return YouTube Dislike",
+                "Show community dislike counts alongside the like button.",
+                returnDislikeEnabled,
+                onCheckedChange = onSetReturnDislike
+            )
+            Text("When enabled, FrameTube sends the current video ID to returnyoutubedislikeapi.com. No account or library data is sent.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Community data may be missing or inaccurate; playback is never blocked when these services are unavailable.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
         SettingsSection("Feed preferences", "Control recommendations and repeated uploads", Icons.Default.Search) {

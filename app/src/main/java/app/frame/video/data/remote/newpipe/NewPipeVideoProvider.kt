@@ -26,17 +26,26 @@ class NewPipeVideoProvider : VideoProvider {
         if (!VIDEO_ID.matches(videoId)) return VideoMetadataResult(videoId, null, null, null, MetadataAvailability.NOT_FOUND)
         return try {
             val info = NewPipeClient.stream(videoId)
+            val related = info.relatedItems.orEmpty()
+                .filterIsInstance<StreamInfoItem>()
+                .mapNotNull(::streamMetadata)
+                .filter { it.videoId != info.id }
+                .distinctBy { it.videoId }
+                .take(12)
             VideoMetadataResult(
                 videoId = info.id,
                 title = info.name,
                 channelId = info.uploaderUrl.takeIf { it.isNotBlank() },
                 thumbnailUrl = info.thumbnails.firstOrNull()?.url,
                 availability = MetadataAvailability.AVAILABLE,
+                durationSeconds = info.duration.takeIf { it > 0L },
                 channelName = info.uploaderName.takeIf { it.isNotBlank() },
                 channelAvatarUrl = info.uploaderAvatars.firstOrNull()?.url,
                 viewCount = info.viewCount.takeIf { it >= 0L },
                 textualUploadDate = info.textualUploadDate?.takeIf { it.isNotBlank() },
-                isUploaderVerified = info.isUploaderVerified
+                isUploaderVerified = info.isUploaderVerified,
+                description = info.description?.content?.takeIf { it.isNotBlank() },
+                relatedVideos = related
             )
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -98,29 +107,30 @@ class NewPipeVideoProvider : VideoProvider {
     ) {
         val thumbnail = item.thumbnails.firstOrNull()?.url
         when (item.infoType.name) {
-            "STREAM" -> {
-                val id = VIDEO_URL_ID.find(item.url)?.groupValues?.get(1) ?: VIDEO_ID.find(item.url)?.value
-                if (id != null) {
-                    val stream = item as? StreamInfoItem
-                    videos += VideoMetadataResult(
-                        videoId = id,
-                        title = item.name,
-                        channelId = stream?.uploaderUrl?.takeIf { it.isNotBlank() },
-                        thumbnailUrl = thumbnail,
-                        availability = MetadataAvailability.AVAILABLE,
-                        durationSeconds = stream?.duration?.takeIf { it > 0L },
-                        isShortFormContent = stream?.isShortFormContent == true,
-                        channelName = stream?.uploaderName?.takeIf { it.isNotBlank() },
-                        channelAvatarUrl = stream?.uploaderAvatars?.firstOrNull()?.url,
-                        viewCount = stream?.viewCount?.takeIf { it >= 0L },
-                        textualUploadDate = stream?.textualUploadDate?.takeIf { it.isNotBlank() },
-                        isUploaderVerified = stream?.isUploaderVerified == true
-                    )
-                }
-            }
+            "STREAM" -> streamMetadata(item as? StreamInfoItem ?: return)?.let { videos += it }
             "CHANNEL" -> channels += ChannelSearchResult(item.url, item.name, thumbnail)
             "PLAYLIST" -> playlists += PlaylistSearchResult(item.url, item.name, thumbnail)
         }
+    }
+
+    private fun streamMetadata(stream: StreamInfoItem): VideoMetadataResult? {
+        val id = VIDEO_URL_ID.find(stream.url)?.groupValues?.get(1)
+            ?: VIDEO_ID.find(stream.url)?.value
+            ?: return null
+        return VideoMetadataResult(
+            videoId = id,
+            title = stream.name,
+            channelId = stream.uploaderUrl?.takeIf { it.isNotBlank() },
+            thumbnailUrl = stream.thumbnails.firstOrNull()?.url,
+            availability = MetadataAvailability.AVAILABLE,
+            durationSeconds = stream.duration.takeIf { it > 0L },
+            isShortFormContent = stream.isShortFormContent,
+            channelName = stream.uploaderName?.takeIf { it.isNotBlank() },
+            channelAvatarUrl = stream.uploaderAvatars?.firstOrNull()?.url,
+            viewCount = stream.viewCount.takeIf { it >= 0L },
+            textualUploadDate = stream.textualUploadDate?.takeIf { it.isNotBlank() },
+            isUploaderVerified = stream.isUploaderVerified
+        )
     }
 
     private companion object {

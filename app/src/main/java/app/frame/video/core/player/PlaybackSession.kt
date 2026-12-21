@@ -1,6 +1,7 @@
 package app.frame.video.core.player
 
 import android.content.Context
+import android.content.Intent
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -11,6 +12,7 @@ import app.frame.video.domain.playback.PlaybackQueue
 import app.frame.video.domain.playback.PlaybackQueueEntry
 import app.frame.video.domain.playback.PlaybackQueueMode
 import app.frame.video.domain.playback.PlaybackQueueSnapshot
+import app.frame.video.domain.playback.PlaybackRecoveryPolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,6 +25,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
 
 data class PlaybackSessionState(
     val currentVideoId: String? = null,
@@ -45,22 +48,36 @@ class PlaybackSession(
     private val providers: ProviderManager
 ) {
     val player: ExoPlayer = ExoPlayer.Builder(context.applicationContext).build()
+    private val appContext = context.applicationContext
 
     private val queue = PlaybackQueue()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _state = MutableStateFlow(PlaybackSessionState())
     val state: StateFlow<PlaybackSessionState> = _state.asStateFlow()
+    private val playing = MutableStateFlow(false)
     private var resolutionJob: Job? = null
     private var requestGeneration = 0
+    private var recoveryAttempts = 0
+    private var recoveryVideoId: String? = null
 
     private val listener = object : Player.Listener {
-        override fun onIsPlayingChanged(isPlaying: Boolean) = publish()
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            playing.value = isPlaying
+            publish()
+        }
         override fun onPlaybackStateChanged(playbackState: Int) {
             publish()
             if (playbackState == Player.STATE_ENDED) advanceAfterCompletion()
         }
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = publish()
         override fun onPlayerError(error: PlaybackException) {
+            val currentId = player.currentMediaItem?.mediaId
+            val entry = queue.snapshot().entries.firstOrNull { it.videoId == currentId } ?: queue.snapshot().current
+            if (entry != null && PlaybackRecoveryPolicy.shouldRetry(error.errorCode, recoveryAttempts)) {
+                recoveryAttempts += 1
+                recoverPlayback(entry, player.currentPosition.coerceAtLeast(0L))
+                return
+            }
             _state.value = _state.value.copy(
                 isPlaying = false,
                 isBuffering = false,
@@ -72,9 +89,16 @@ class PlaybackSession(
     init {
         player.addListener(listener)
         scope.launch {
-            while (isActive) {
-                publish()
-                delay(400)
+            // Only tick the position clock while audio/video is actually playing.
+            playing.collect { isPlaying ->
+                if (!isPlaying) {
+                    publish()
+                } else {
+                    while (isActive && playing.value) {
+                        publish()
+                        delay(400)
+                    }
+                }
             }
         }
     }
@@ -90,12 +114,14 @@ class PlaybackSession(
 
     fun playSingle(entry: PlaybackQueueEntry, source: PlaybackResolution.Ready, positionMs: Long = 0L) {
         invalidatePendingResolution()
+        resetRecovery(entry.videoId)
         queue.replace(listOf(entry), 0, PlaybackQueueMode.SINGLE)
         applyResolved(entry, source, positionMs)
     }
 
     fun playQueued(entry: PlaybackQueueEntry, source: PlaybackResolution.Ready, positionMs: Long = 0L) {
         invalidatePendingResolution()
+        resetRecovery(entry.videoId)
         val selected = if (queue.select(entry.videoId)) {
             queue.snapshot().current ?: entry
         } else {
@@ -163,7 +189,9 @@ class PlaybackSession(
 
     fun clearQueue() {
         queue.clear()
-        publish()
+        player.stop()
+        player.clearMediaItems()
+        _state.value = PlaybackSessionState(queue = queue.snapshot())
     }
 
     fun release() {
@@ -225,11 +253,64 @@ class PlaybackSession(
         resolutionJob = null
     }
 
+    private fun resetRecovery(videoId: String) {
+        if (recoveryVideoId != videoId) {
+            recoveryVideoId = videoId
+            recoveryAttempts = 0
+        }
+    }
+
+    private fun recoverPlayback(entry: PlaybackQueueEntry, positionMs: Long) {
+        invalidatePendingResolution()
+        val generation = requestGeneration
+        _state.value = _state.value.copy(
+            currentVideoId = entry.videoId,
+            currentTitle = entry.title,
+            isPlaying = false,
+            isBuffering = true,
+            error = null,
+            queue = queue.snapshot()
+        )
+        resolutionJob = scope.launch {
+            try {
+                when (val result = providers.resolvePlayback(entry.videoId)) {
+                    is PlaybackResolution.Ready -> if (generation == requestGeneration) {
+                        applyResolved(entry, result, positionMs)
+                    }
+                    is PlaybackResolution.Failed -> if (generation == requestGeneration) {
+                        _state.value = _state.value.copy(
+                            currentVideoId = entry.videoId,
+                            currentTitle = entry.title,
+                            isPlaying = false,
+                            isBuffering = false,
+                            error = result.message,
+                            queue = queue.snapshot()
+                        )
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (generation == requestGeneration) {
+                    _state.value = _state.value.copy(
+                        currentVideoId = entry.videoId,
+                        currentTitle = entry.title,
+                        isPlaying = false,
+                        isBuffering = false,
+                        error = error.message ?: "Playback stopped. Check your connection and try again.",
+                        queue = queue.snapshot()
+                    )
+                }
+            }
+        }
+    }
+
     private fun applyResolved(
         entry: PlaybackQueueEntry,
         source: PlaybackResolution.Ready,
         positionMs: Long
     ) {
+        resetRecovery(entry.videoId)
         val current = player.currentMediaItem
         val sameSource = current?.mediaId == entry.videoId &&
             current.localConfiguration?.uri?.toString() == source.uri &&
@@ -250,6 +331,7 @@ class PlaybackSession(
             player.prepare()
             player.play()
         }
+        ensurePlaybackService()
         _state.value = _state.value.copy(
             currentVideoId = entry.videoId,
             currentTitle = entry.title,
@@ -261,6 +343,14 @@ class PlaybackSession(
             queue = queue.snapshot(),
             error = null
         )
+    }
+
+    private fun ensurePlaybackService() {
+        try {
+            appContext.startService(Intent(appContext, PlaybackService::class.java))
+        } catch (_: IllegalStateException) {
+            // Playback itself continues even if the platform blocks the service start.
+        }
     }
 
     private fun publish() {

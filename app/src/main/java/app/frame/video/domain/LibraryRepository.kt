@@ -5,6 +5,7 @@ import app.frame.video.data.local.ChannelEntity
 import app.frame.video.data.local.PlaylistEntity
 import app.frame.video.data.local.SearchHistoryEntity
 import app.frame.video.data.local.VideoEntity
+import app.frame.video.data.local.WatchHistoryEntity
 import kotlinx.coroutines.flow.Flow
 
 data class LibraryCounts(val videos: Int = 0, val channels: Int = 0, val playlists: Int = 0, val watched: Int = 0) {
@@ -20,14 +21,23 @@ interface LibraryRepository {
     fun pagedPlaylistVideos(playlistId: String): Flow<PagingData<VideoEntity>>
     fun searchVideos(query: String): Flow<PagingData<VideoEntity>>
     fun observePlaylist(id: String): Flow<PlaylistEntity?>
+    fun observePlaylists(): Flow<List<PlaylistEntity>>
+    fun observePlaylistIdsForVideo(videoId: String): Flow<List<String>>
+    suspend fun playlistVideos(playlistId: String): List<VideoEntity>
     suspend fun savePlaylist(playlist: PlaylistEntity)
     suspend fun updatePlaylist(id: String, title: String, description: String?)
     suspend fun deletePlaylist(id: String)
     suspend fun addVideoToPlaylist(playlistId: String, videoId: String): Boolean
     suspend fun removeVideoFromPlaylist(playlistId: String, videoId: String)
     fun observeRecentHistory(limit: Int): Flow<List<VideoEntity>>
+    fun observeRecentHistoryEntries(limit: Int): Flow<List<WatchHistoryEntity>>
+    suspend fun getVideos(ids: List<String>): List<VideoEntity>
     fun observeSearchHistory(limit: Int): Flow<List<SearchHistoryEntity>>
     suspend fun recordSearchQuery(query: String)
+    suspend fun deleteSearchQuery(query: String)
+    suspend fun clearSearchHistory()
+    suspend fun deleteHistoryEntry(videoId: String)
+    suspend fun clearHistory()
     fun observeCounts(): Flow<LibraryCounts>
     suspend fun getVideo(id: String): VideoEntity?
     fun observeIsLiked(videoId: String): Flow<Boolean>

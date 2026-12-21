@@ -1,9 +1,18 @@
 package app.frame.video
 
+import android.Manifest
+import android.app.PictureInPictureParams
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.os.Build
 import android.os.Bundle
+import android.util.Rational
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import app.frame.video.ui.FrameApp
@@ -11,8 +20,47 @@ import app.frame.video.ui.theme.FrameTheme
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    private var pipActive by mutableStateOf(false)
+    private var pipEligible = false
+    private val notificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    private fun enterPip() {
+        if (pipActive) return
+        try {
+            enterPictureInPictureMode(
+                PictureInPictureParams.Builder()
+                    .setAspectRatio(Rational(16, 9))
+                    .build()
+            )
+        } catch (_: IllegalStateException) {
+            // PiP can be unavailable for some window modes; normal playback continues.
+        } catch (_: UnsupportedOperationException) {
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        pipActive = isInPictureInPictureMode
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (pipEligible) enterPip()
+    }
+
+    private fun requestNotificationPermissionOnce() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
+        val prefs = getSharedPreferences("frame_ui_state", MODE_PRIVATE)
+        if (prefs.getBoolean("asked_notifications", false)) return
+        prefs.edit().putBoolean("asked_notifications", true).apply()
+        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        requestNotificationPermissionOnce()
         val container = (application as FrameApplication).container
         setContent {
             val saved by container.preferences.darkMode.collectAsStateWithLifecycle(initialValue = null)
@@ -25,7 +73,10 @@ class MainActivity : ComponentActivity() {
                     darkTheme = dark,
                     dynamicColor = dynamicColor,
                     onToggleTheme = { enabled -> lifecycleScope.launch { container.preferences.setDarkMode(enabled) } },
-                    onToggleDynamicColor = { enabled -> lifecycleScope.launch { container.preferences.setDynamicColor(enabled) } }
+                    onToggleDynamicColor = { enabled -> lifecycleScope.launch { container.preferences.setDynamicColor(enabled) } },
+                    isInPip = pipActive,
+                    onEnterPip = { enterPip() },
+                    onPipEligibleChanged = { pipEligible = it }
                 )
             }
         }

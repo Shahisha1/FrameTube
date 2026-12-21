@@ -9,7 +9,7 @@ ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 
 // A semantic version supplied by the release workflow (for example 1.2.3).
 // The default keeps local development builds independent of Git tags.
-val releaseVersion = providers.gradleProperty("releaseVersion").orElse("0.1.0").get()
+val releaseVersion = providers.gradleProperty("releaseVersion").orElse("1.1.5").get()
 val semanticVersion = Regex("""^([0-9]+)[.]([0-9]+)[.]([0-9]+)$""").matchEntire(releaseVersion)
 val releaseVersionCode = semanticVersion?.let { match ->
     val major = match.groupValues[1].toInt()
@@ -109,6 +109,7 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-hls:1.5.1")
     implementation("androidx.media3:media3-exoplayer-dash:1.5.1")
     implementation("androidx.media3:media3-ui:1.5.1")
+    implementation("androidx.media3:media3-session:1.5.1")
     implementation("org.jsoup:jsoup:1.18.3")
     implementation("com.github.teamnewpipe:NewPipeExtractor:0.27.1")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")

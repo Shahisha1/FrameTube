@@ -28,6 +28,9 @@ class RoomLibraryRepository(private val dao: LibraryDao) : LibraryRepository {
     override fun pagedPlaylistVideos(playlistId: String) = pager { dao.pagedPlaylistVideos(playlistId) }
     override fun searchVideos(query: String) = pager { dao.pagedSearch(escapeLike(query), query) }
     override fun observePlaylist(id: String) = dao.observePlaylist(id)
+    override fun observePlaylists() = dao.observePlaylists()
+    override fun observePlaylistIdsForVideo(videoId: String) = dao.observePlaylistIdsForVideo(videoId)
+    override suspend fun playlistVideos(playlistId: String) = dao.getPlaylistVideos(playlistId)
     override suspend fun savePlaylist(playlist: PlaylistEntity) = dao.upsertPlaylists(listOf(playlist))
     override suspend fun updatePlaylist(id: String, title: String, description: String?) =
         dao.updatePlaylist(id, title, description, System.currentTimeMillis())
@@ -39,8 +42,15 @@ class RoomLibraryRepository(private val dao: LibraryDao) : LibraryRepository {
     override suspend fun removeVideoFromPlaylist(playlistId: String, videoId: String) =
         dao.removePlaylistEntry(playlistId, videoId)
     override fun observeRecentHistory(limit: Int) = dao.observeRecentHistory(limit)
+    override fun observeRecentHistoryEntries(limit: Int) = dao.observeRecentHistoryEntries(limit)
+    override suspend fun getVideos(ids: List<String>): List<VideoEntity> =
+        if (ids.isEmpty()) emptyList() else dao.getVideosByIds(ids)
     override fun observeSearchHistory(limit: Int) = dao.observeSearchHistory(limit)
     override suspend fun recordSearchQuery(query: String) = dao.recordSearchQuery(query, System.currentTimeMillis())
+    override suspend fun deleteSearchQuery(query: String) = dao.deleteSearchQuery(query)
+    override suspend fun clearSearchHistory() = dao.deleteSearchHistory()
+    override suspend fun deleteHistoryEntry(videoId: String) = dao.deleteWatchHistoryEntry(videoId)
+    override suspend fun clearHistory() = dao.deleteWatchHistory()
     override fun observeCounts() = combine(
         dao.countVideos(), dao.countChannels(), dao.countPlaylists(), dao.countWatched()
     ) { v, c, p, w -> LibraryCounts(v, c, p, w) }

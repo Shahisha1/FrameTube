@@ -57,6 +57,7 @@ import app.frame.video.core.datastore.FramePreferences
 import app.frame.video.core.datastore.PipedConfig
 import app.frame.video.domain.playback.PlaybackQueueEntry
 import app.frame.video.domain.playback.PlaybackQueueMode
+import app.frame.video.ui.components.MiniPlayer
 import app.frame.video.ui.navigation.Routes
 import app.frame.video.ui.screens.ChannelsScreen
 import app.frame.video.ui.screens.SubscriptionsScreen
@@ -81,6 +82,7 @@ import app.frame.video.ui.viewmodel.LibraryViewModel
 import app.frame.video.ui.viewmodel.PlayerViewModel
 import app.frame.video.ui.viewmodel.SearchViewModel
 import app.frame.video.ui.viewmodel.DiscoveryViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 private data class NavItem(val route: String, val label: String, val icon: ImageVector)
@@ -92,7 +94,10 @@ fun FrameApp(
     darkTheme: Boolean,
     dynamicColor: Boolean,
     onToggleTheme: (Boolean) -> Unit,
-    onToggleDynamicColor: (Boolean) -> Unit
+    onToggleDynamicColor: (Boolean) -> Unit,
+    isInPip: Boolean = false,
+    onEnterPip: () -> Unit = {},
+    onPipEligibleChanged: (Boolean) -> Unit = {}
 ) {
     val nav = rememberNavController()
     var topMenuExpanded by remember { mutableStateOf(false) }
@@ -104,6 +109,8 @@ fun FrameApp(
     val piped by container.preferences.pipedConfig.collectAsStateWithLifecycle(initialValue = PipedConfig(false, ""))
     val sponsorBlockEnabled by container.preferences.sponsorBlockEnabled.collectAsStateWithLifecycle(initialValue = false)
     val sponsorBlockCategories by container.preferences.sponsorBlockCategories.collectAsStateWithLifecycle(initialValue = FramePreferences.DEFAULT_SPONSORBLOCK_CATEGORIES)
+    val deArrowEnabled by container.preferences.deArrowEnabled.collectAsStateWithLifecycle(initialValue = false)
+    val returnDislikeEnabled by container.preferences.returnDislikeEnabled.collectAsStateWithLifecycle(initialValue = false)
     val hideShorts by container.preferences.hideShorts.collectAsStateWithLifecycle(initialValue = false)
     val mutedKeywords by container.preferences.mutedKeywords.collectAsStateWithLifecycle(initialValue = "")
     val maxPerChannel by container.preferences.maxPerChannel.collectAsStateWithLifecycle(initialValue = 3)
@@ -122,9 +129,12 @@ fun FrameApp(
     val isWatchDestination = destination?.hierarchy?.any { it.route == Routes.PLAYER || it.route == Routes.DETAILS || it.route == Routes.LOCAL_PLAYER } == true
     val isRootDestination = items.any { item -> destination?.hierarchy?.any { it.route == item.route } == true }
     val showNavigation = !isWatchDestination
+    val sessionState by container.playbackSession.state.collectAsStateWithLifecycle()
     val openVideo = { id: String -> nav.navigate(Routes.player(id)) }
     val openImport = { nav.navigate(Routes.IMPORT) }
     val openSearch = { nav.navigate(Routes.SEARCH) }
+    val miniEntry = sessionState.queue.current?.takeIf { it.videoId == sessionState.currentVideoId }
+    val showMiniPlayer = !isInPip && !isWatchDestination && !isShortsDestination && miniEntry != null
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -195,7 +205,20 @@ fun FrameApp(
             )
         },
         bottomBar = {
-            if (showNavigation) NavigationBar(
+            Column {
+                if (showMiniPlayer && miniEntry != null) {
+                    MiniPlayer(
+                        title = miniEntry.title.ifBlank { sessionState.currentTitle ?: "Now playing" },
+                        thumbnailUrl = miniEntry.thumbnailUrl,
+                        isPlaying = sessionState.isPlaying,
+                        positionMs = sessionState.positionMs,
+                        durationMs = sessionState.durationMs,
+                        onTogglePlay = { container.playbackSession.togglePlayback() },
+                        onClose = { container.playbackSession.clearQueue() },
+                        onOpen = { openVideo(miniEntry.videoId) }
+                    )
+                }
+                if (showNavigation) NavigationBar(
                 modifier = Modifier.height(64.dp),
                 containerColor = if (isShortsDestination) Color.Black else MaterialTheme.colorScheme.background,
                 contentColor = if (isShortsDestination) Color.White else MaterialTheme.colorScheme.onSurface,
@@ -214,14 +237,15 @@ fun FrameApp(
                         icon = { Icon(item.icon, contentDescription = item.label) },
                         label = { Text(item.label, maxLines = 1) },
                         alwaysShowLabel = true,
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = if (isShortsDestination) Color.White else MaterialTheme.colorScheme.onSurface,
-                            selectedTextColor = if (isShortsDestination) Color.White else MaterialTheme.colorScheme.onSurface,
-                            unselectedIconColor = if (isShortsDestination) Color.White.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onSurface,
-                            unselectedTextColor = if (isShortsDestination) Color.White.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onSurfaceVariant,
-                            indicatorColor = if (isShortsDestination) Color.Black else MaterialTheme.colorScheme.background
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = if (isShortsDestination) Color.White else MaterialTheme.colorScheme.onSurface,
+                                selectedTextColor = if (isShortsDestination) Color.White else MaterialTheme.colorScheme.onSurface,
+                                unselectedIconColor = if (isShortsDestination) Color.White.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onSurface,
+                                unselectedTextColor = if (isShortsDestination) Color.White.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                indicatorColor = if (isShortsDestination) Color.Black else MaterialTheme.colorScheme.background
+                            )
                         )
-                    )
+                    }
                 }
             }
         }
@@ -296,7 +320,33 @@ fun FrameApp(
                     ChannelDetailScreen(channelVm, openVideo)
                 }
                 composable(Routes.PLAYLIST) { entry ->
-                    PlaylistDetailScreen(entry.arguments?.getString("playlistId").orEmpty(), library, openVideo) { nav.popBackStack() }
+                    val playlistId = entry.arguments?.getString("playlistId").orEmpty()
+                    val playFromPlaylist: (String?) -> Unit = { requestedId ->
+                        scope.launch {
+                            try {
+                                val videos = container.library.playlistVideos(playlistId)
+                                if (videos.isEmpty()) return@launch
+                                val first = requestedId ?: videos.first().id
+                                val entries = videos.map {
+                                    PlaybackQueueEntry(it.id, it.title.orEmpty(), it.thumbnailUrl)
+                                }
+                                val startIndex = entries.indexOfFirst { it.videoId == first }.coerceAtLeast(0)
+                                container.playbackSession.setQueue(entries, PlaybackQueueMode.USER, startIndex)
+                                nav.navigate(Routes.player(first))
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {
+                                // Keep the playlist screen usable if its queue cannot be loaded.
+                            }
+                        }
+                    }
+                    PlaylistDetailScreen(
+                        playlistId = playlistId,
+                        vm = library,
+                        onPlayVideo = { playFromPlaylist(it) },
+                        onPlayAll = { playFromPlaylist(null) },
+                        onDeleted = { nav.popBackStack() }
+                    )
                 }
                 composable(Routes.HISTORY) { HistoryScreen(library, openVideo, onImport = { openImport() }) }
                 composable(Routes.LIKED) { LikedScreen(library, openVideo, onImport = { openImport() }) }
@@ -315,6 +365,10 @@ fun FrameApp(
                         sponsorBlockEnabled = sponsorBlockEnabled,
                         sponsorBlockCategories = sponsorBlockCategories,
                         onSetSponsorBlock = { enabled, categories -> scope.launch { container.preferences.setSponsorBlock(enabled, categories) } },
+                        deArrowEnabled = deArrowEnabled,
+                        returnDislikeEnabled = returnDislikeEnabled,
+                        onSetDeArrow = { enabled -> scope.launch { container.preferences.setDeArrow(enabled) } },
+                        onSetReturnDislike = { enabled -> scope.launch { container.preferences.setReturnDislike(enabled) } },
                         hideShorts = hideShorts,
                         mutedKeywords = mutedKeywords,
                         maxPerChannel = maxPerChannel,
@@ -332,7 +386,7 @@ fun FrameApp(
                 }
                 composable(Routes.PLAYER) { entry ->
                     val id = entry.arguments?.getString("videoId").orEmpty()
-                    val vm: PlayerViewModel = viewModel(key = "player-$id", factory = viewModelFactory { initializer { PlayerViewModel(id, container.providerManager, container.library) } })
+                    val vm: PlayerViewModel = viewModel(key = "player-$id", factory = viewModelFactory { initializer { PlayerViewModel(id, container.providerManager, container.library, container.communityMetadata) } })
                     PlayerScreen(
                         id,
                         vm,
@@ -349,7 +403,12 @@ fun FrameApp(
                         library = container.library,
                         metadataProvider = container.providerManager.metadataProvider("newpipe")!!,
                         channelProvider = container.channelProvider,
-                        onOpenChannel = { channelId -> nav.navigate(Routes.channel(channelId)) }
+                        onOpenChannel = { channelId -> nav.navigate(Routes.channel(channelId)) },
+                        isInPip = isInPip,
+                        onEnterPip = onEnterPip,
+                        onPipEligibleChanged = onPipEligibleChanged,
+                        commentProvider = container.commentProvider,
+                        onOpenRelated = { relatedId -> openVideo(relatedId) }
                     )
                 }
                 composable(Routes.LOCAL_PLAYER) { entry ->

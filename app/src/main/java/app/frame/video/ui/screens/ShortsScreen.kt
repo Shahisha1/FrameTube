@@ -8,15 +8,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
@@ -36,8 +40,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -56,10 +64,12 @@ import app.frame.video.domain.playback.PlaybackQueueMode
 import app.frame.video.core.provider.ProviderManager
 import app.frame.video.domain.LibraryRepository
 import app.frame.video.domain.provider.VideoMetadataResult
+import app.frame.video.ui.components.AddToPlaylistDialog
 import app.frame.video.ui.components.VideoThumbnail
 import app.frame.video.ui.viewmodel.DiscoveryViewModel
 import app.frame.video.ui.viewmodel.PlayerUiState
 import app.frame.video.ui.viewmodel.PlayerViewModel
+import coil.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -189,6 +199,18 @@ fun ShortsScreen(
         ) {
             Icon(Icons.Default.Search, contentDescription = "Search videos", tint = Color.White)
         }
+        val progress = if (sessionState.durationMs > 0L) {
+            (sessionState.positionMs.toFloat() / sessionState.durationMs.toFloat()).coerceIn(0f, 1f)
+        } else 0f
+        Box(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 2.dp)
+                .background(Color.White.copy(alpha = 0.22f))
+        ) {
+            Box(
+                Modifier.fillMaxWidth(progress).height(2.dp)
+                    .background(MaterialTheme.colorScheme.primary)
+            )
+        }
     }
 }
 
@@ -217,6 +239,7 @@ private fun ShortsActivePage(
     val sessionState by session.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    var showPlaylistPicker by remember(video.videoId) { mutableStateOf(false) }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         when (val playback = state) {
@@ -257,13 +280,48 @@ private fun ShortsActivePage(
         }
 
         Column(
-            Modifier.align(Alignment.BottomStart).fillMaxWidth(0.78f)
-                .background(Color.Black.copy(alpha = 0.30f))
-                .padding(start = 18.dp, end = 12.dp, top = 12.dp, bottom = 26.dp),
+            Modifier.align(Alignment.BottomStart).fillMaxWidth(0.72f)
+                .background(Color.Black.copy(alpha = 0.34f))
+                .padding(start = 14.dp, end = 12.dp, top = 12.dp, bottom = 22.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text(video.title.orEmpty(), color = Color.White, style = MaterialTheme.typography.titleMedium, maxLines = 3)
-            Text(video.channelName ?: "Shorts", color = Color.White.copy(alpha = 0.72f), style = MaterialTheme.typography.labelSmall)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (!video.channelAvatarUrl.isNullOrBlank()) {
+                    AsyncImage(
+                        model = video.channelAvatarUrl,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(30.dp).clip(CircleShape)
+                    )
+                }
+                Text(
+                    video.channelName?.takeIf { it.isNotBlank() } ?: "Shorts",
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Text(
+                video.title?.takeIf { it.isNotBlank() } ?: "Short video",
+                color = Color.White,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            videoMetadataLine(video)?.let { meta ->
+                Text(
+                    meta,
+                    color = Color.White.copy(alpha = 0.72f),
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
 
         Column(
@@ -294,6 +352,12 @@ private fun ShortsActivePage(
                 Text("Like", color = Color.White, style = MaterialTheme.typography.labelSmall)
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                IconButton(onClick = { showPlaylistPicker = true }) {
+                    Icon(Icons.Default.PlaylistAdd, contentDescription = "Save to playlist", tint = Color.White)
+                }
+                Text("Save", color = Color.White, style = MaterialTheme.typography.labelSmall)
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 IconButton(onClick = {
                     val intent = Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"
@@ -312,6 +376,16 @@ private fun ShortsActivePage(
                 Text("Details", color = Color.White, style = MaterialTheme.typography.labelSmall)
             }
         }
+    }
+
+    if (showPlaylistPicker) {
+        AddToPlaylistDialog(
+            videoId = video.videoId,
+            videoTitle = video.title,
+            videoThumbnailUrl = video.thumbnailUrl,
+            repository = library,
+            onDismiss = { showPlaylistPicker = false }
+        )
     }
 }
 

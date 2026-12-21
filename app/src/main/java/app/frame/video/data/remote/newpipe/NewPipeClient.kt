@@ -7,6 +7,9 @@ import org.schabi.newpipe.extractor.Page
 import org.schabi.newpipe.extractor.StreamingService
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.InfoItem
+import org.schabi.newpipe.extractor.ListExtractor
+import org.schabi.newpipe.extractor.comments.CommentsInfo
+import org.schabi.newpipe.extractor.comments.CommentsInfoItem
 import org.schabi.newpipe.extractor.linkhandler.SearchQueryHandler
 import org.schabi.newpipe.extractor.localization.Localization
 import org.schabi.newpipe.extractor.search.SearchInfo
@@ -84,5 +87,18 @@ internal object NewPipeClient {
         } ?: return@withContext emptyList()
         ChannelTabInfo.getInfo(ServiceList.YouTube, shortsTab).relatedItems.orEmpty()
             .filterIsInstance<StreamInfoItem>()
+    }
+
+    suspend fun comments(videoId: String): CommentsInfo = withContext(Dispatchers.IO) {
+        ensureInitialized()
+        CommentsInfo.getInfo(ServiceList.YouTube, "https://www.youtube.com/watch?v=$videoId")
+    }
+
+    suspend fun moreComments(
+        info: CommentsInfo,
+        page: Page
+    ): ListExtractor.InfoItemsPage<CommentsInfoItem> = withContext(Dispatchers.IO) {
+        ensureInitialized()
+        CommentsInfo.getMoreItems(ServiceList.YouTube, info, page)
     }
 }

@@ -14,6 +14,8 @@ import app.frame.video.domain.provider.ChannelProfile
 import app.frame.video.data.worker.MetadataEnrichmentScheduler
 import app.frame.video.core.provider.PlaybackState
 import app.frame.video.core.provider.ProviderManager
+import app.frame.video.domain.CommunityMetadataRepository
+import app.frame.video.domain.CommunityVotes
 import app.frame.video.data.importer.TakeoutImportResult
 import app.frame.video.data.importer.TakeoutImporter
 import app.frame.video.data.importer.TakeoutParser
@@ -21,6 +23,7 @@ import app.frame.video.data.local.VideoEntity
 import app.frame.video.data.local.ChannelEntity
 import app.frame.video.data.local.SearchHistoryEntity
 import app.frame.video.data.local.PlaylistEntity
+import app.frame.video.domain.ContinueItem
 import app.frame.video.domain.LibraryCounts
 import app.frame.video.domain.LibraryRepository
 import app.frame.video.domain.PlaybackProgress
@@ -65,6 +68,23 @@ class LibraryViewModel(private val repo: LibraryRepository) : ViewModel() {
         repo.observeCounts().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryCounts())
     val recent: StateFlow<List<VideoEntity>> =
         repo.observeRecentHistory(10).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val continueWatching: StateFlow<List<ContinueItem>> =
+        repo.observeRecentHistoryEntries(40)
+            .map { entries ->
+                if (entries.isEmpty()) {
+                    emptyList()
+                } else {
+                    try {
+                        val videos = repo.getVideos(entries.map { it.videoId }.distinct())
+                        app.frame.video.domain.continueWatching(entries, videos.associateBy { it.id }, limit = 10)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                }
+            }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun playlistVideos(id: String) = repo.pagedPlaylistVideos(id).cachedIn(viewModelScope)
     fun playlist(id: String) = repo.observePlaylist(id)
@@ -118,6 +138,22 @@ class LibraryViewModel(private val repo: LibraryRepository) : ViewModel() {
             try { repo.removeVideoFromPlaylist(playlistId, videoId) }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) { onError(error.message ?: "Could not remove this video.") }
+        }
+    }
+
+    fun removeHistoryEntry(videoId: String) {
+        viewModelScope.launch {
+            try { repo.deleteHistoryEntry(videoId) }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { /* History removal is best-effort. */ }
+        }
+    }
+
+    fun clearHistory() {
+        viewModelScope.launch {
+            try { repo.clearHistory() }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { /* History removal is best-effort. */ }
         }
     }
 
@@ -181,6 +217,22 @@ class SearchViewModel(
         if (_filter.value == value) return
         _filter.value = value
         if (_submittedQuery.value.isNotBlank() && _query.value.trim() == _submittedQuery.value) searchNow()
+    }
+
+    fun removeRecentSearch(query: String) {
+        viewModelScope.launch {
+            try { repo.deleteSearchQuery(query) }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { /* Recent searches are best-effort. */ }
+        }
+    }
+
+    fun clearRecentSearches() {
+        viewModelScope.launch {
+            try { repo.clearSearchHistory() }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { /* Recent searches are best-effort. */ }
+        }
     }
 
     fun useSuggestion(value: String) {
@@ -268,7 +320,11 @@ data class SubscriptionFeedUiState(
     val discoveryContext: String? = null,
     val shortsVideos: List<VideoMetadataResult> = emptyList(),
     val shortsLoading: Boolean = false,
-    val shortsError: String? = null
+    val shortsError: String? = null,
+    val topicQueries: List<String> = emptyList(),
+    val topicVideos: Map<String, List<VideoMetadataResult>> = emptyMap(),
+    val topicLoading: String? = null,
+    val topicError: String? = null
 )
 
 class DiscoveryViewModel(
@@ -292,6 +348,31 @@ class DiscoveryViewModel(
         viewModelScope.launch {
             loadFeed(repo.observeSubscribedChannels().first())
             loadDiscovery(repo.observeRecentHistory(12).first())
+        }
+    }
+
+    /** Loads a topic chip's real search results on demand. */
+    fun loadTopic(query: String) {
+        val term = query.trim()
+        if (term.isEmpty() || _state.value.topicLoading == term) return
+        viewModelScope.launch {
+            _state.value = _state.value.copy(topicLoading = term, topicError = null)
+            try {
+                val response = withTimeoutOrNull(12_000) { videoProvider.searchVideos(term) }
+                val items = response?.items.orEmpty()
+                _state.value = _state.value.copy(
+                    topicLoading = null,
+                    topicVideos = _state.value.topicVideos + (term to items),
+                    topicError = if (items.isEmpty()) response?.errorMessage ?: "No videos were returned for this topic." else null
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _state.value = _state.value.copy(
+                    topicLoading = null,
+                    topicError = "Could not load this topic. Check your connection and try again."
+                )
+            }
         }
     }
 
@@ -323,6 +404,7 @@ class DiscoveryViewModel(
                 batches = responses.mapNotNull { (_, response) -> response?.items },
                 limit = 36
             )
+            val perQuery = responses.mapNotNull { (query, response) -> response?.let { query to it.items } }.toMap()
             val error = responses.mapNotNull { (_, response) -> response?.errorMessage }.firstOrNull()
             val timedOut = responses.any { it.second == null }
 
@@ -336,13 +418,18 @@ class DiscoveryViewModel(
                         "No public videos were returned. Try refreshing or search for a topic."
                     }
                 } else null,
-                discoveryContext = context?.let { "Based on: $it" } ?: "Picked for you"
+                discoveryContext = context?.let { "Based on: $it" } ?: "Picked for you",
+                topicQueries = personalQueries,
+                topicVideos = perQuery,
+                topicLoading = null,
+                topicError = null
             )
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
             _state.value = _state.value.copy(
                 discoveryLoading = false,
+                topicLoading = null,
                 discoveryError = "Could not load discovery videos. Check your connection and try again."
             )
         }
@@ -492,12 +579,19 @@ sealed interface PlayerUiState {
 class PlayerViewModel(
     private val videoId: String,
     private val providers: ProviderManager,
-    private val library: LibraryRepository
+    private val library: LibraryRepository,
+    private val community: CommunityMetadataRepository? = null
 ) : ViewModel() {
     private val _state = MutableStateFlow<PlayerUiState>(PlayerUiState.Loading)
     val state: StateFlow<PlayerUiState> = _state
     var positionMs: Long = 0
     private var historyEntryId: Long? = null
+    private val _communityTitle = MutableStateFlow<String?>(null)
+    val communityTitle: StateFlow<String?> = _communityTitle
+    private val _votes = MutableStateFlow<CommunityVotes?>(null)
+    val votes: StateFlow<CommunityVotes?> = _votes
+    private var communityTitleRequested = false
+    private var votesRequested = false
 
     init { load() }
 
@@ -523,6 +617,38 @@ class PlayerViewModel(
             withContext(NonCancellable) {
                 try { library.updatePlayPosition(entryId, seconds) }
                 catch (_: Exception) { /* Progress must never interrupt playback. */ }
+            }
+        }
+    }
+
+    /** Optional community title lookup, cached per ViewModel/video ID. */
+    fun loadCommunityTitle() {
+        val repository = community ?: return
+        if (communityTitleRequested) return
+        communityTitleRequested = true
+        viewModelScope.launch {
+            try {
+                _communityTitle.value = repository.title(videoId)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _communityTitle.value = null
+            }
+        }
+    }
+
+    /** Optional community rating lookup, cached per ViewModel/video ID. */
+    fun loadVotes() {
+        val repository = community ?: return
+        if (votesRequested) return
+        votesRequested = true
+        viewModelScope.launch {
+            try {
+                _votes.value = repository.votes(videoId)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _votes.value = null
             }
         }
     }
@@ -554,6 +680,7 @@ data class ChannelPageUiState(
     val loading: Boolean = true,
     val profile: ChannelProfile? = null,
     val videos: List<VideoMetadataResult> = emptyList(),
+    val shorts: List<VideoMetadataResult> = emptyList(),
     val error: String? = null
 )
 
@@ -588,7 +715,7 @@ class ChannelDetailViewModel(
                         importedAt = saved?.importedAt
                     )
                 )
-                _state.value = ChannelPageUiState(profile = profile, videos = page.videos)
+                _state.value = ChannelPageUiState(profile = profile, videos = page.videos, shorts = page.shorts)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {

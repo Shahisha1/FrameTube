@@ -20,7 +20,9 @@ data class VideoMetadataResult(
     val channelAvatarUrl: String? = null,
     val viewCount: Long? = null,
     val textualUploadDate: String? = null,
-    val isUploaderVerified: Boolean = false
+    val isUploaderVerified: Boolean = false,
+    val description: String? = null,
+    val relatedVideos: List<VideoMetadataResult> = emptyList()
 )
 
 data class ChannelSearchResult(val url: String, val title: String, val thumbnailUrl: String?)

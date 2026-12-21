@@ -160,7 +160,8 @@ fun PlaylistsScreen(vm: LibraryViewModel, onOpenPlaylist: (String) -> Unit, onIm
 fun PlaylistDetailScreen(
     playlistId: String,
     vm: LibraryViewModel,
-    onOpenVideo: (String) -> Unit,
+    onPlayVideo: (String) -> Unit,
+    onPlayAll: () -> Unit,
     onDeleted: () -> Unit
 ) {
     val playlist by remember(playlistId) { vm.playlist(playlistId) }.collectAsStateWithLifecycle(initialValue = null)
@@ -222,21 +223,33 @@ fun PlaylistDetailScreen(
             Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
             horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
         ) {
+            Button(onClick = onPlayAll, enabled = items.itemCount > 0, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Default.PlayArrow, contentDescription = null)
+                Text("Play all", modifier = Modifier.padding(start = 4.dp))
+            }
             OutlinedButton(onClick = { error = null; showAdd = true }, modifier = Modifier.weight(1f)) {
                 Icon(Icons.Default.Add, contentDescription = null)
-                Text("Add video")
+                Text("Add video", modifier = Modifier.padding(start = 4.dp))
             }
-            IconButton(onClick = { title = playlist?.title.orEmpty(); description = playlist?.description.orEmpty(); error = null; showEdit = true }, enabled = playlist != null) {
-                Icon(Icons.Default.Edit, contentDescription = "Edit playlist")
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 18.dp),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(onClick = { title = playlist?.title.orEmpty(); description = playlist?.description.orEmpty(); error = null; showEdit = true }, enabled = playlist != null) {
+                Icon(Icons.Default.Edit, contentDescription = null)
+                Text("Edit", modifier = Modifier.padding(start = 4.dp))
             }
-            IconButton(onClick = { error = null; showDelete = true }, enabled = playlist != null) {
-                Icon(Icons.Default.Delete, contentDescription = "Delete playlist")
+            TextButton(onClick = { error = null; showDelete = true }, enabled = playlist != null) {
+                Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                Text("Delete", modifier = Modifier.padding(start = 4.dp), color = MaterialTheme.colorScheme.error)
             }
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp)) }
         Box(Modifier.weight(1f)) {
-            PagedList(items, key = { it.id }, emptyTitle = "This playlist is empty", emptyHint = "Add a YouTube video ID or link to start this list.") {
-                VideoRow(it, onOpenVideo) {
+            PagedList(items, key = { it.id }, emptyTitle = "This playlist is empty", emptyHint = "Add a YouTube video ID or link, or save a video from the player.") {
+                VideoRow(it, onPlayVideo) {
                     IconButton(onClick = { vm.removeVideoFromPlaylist(playlistId, it.id) { error = it } }) {
                         Icon(Icons.Default.RemoveCircleOutline, contentDescription = "Remove from playlist", tint = MaterialTheme.colorScheme.error)
                     }
@@ -306,12 +319,39 @@ fun PlaylistDetailScreen(
 @Composable
 fun HistoryScreen(vm: LibraryViewModel, onOpenVideo: (String) -> Unit, onImport: () -> Unit) {
     val items = vm.history.collectAsLazyPagingItems()
+    var showClear by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         LibraryHeading("History", "Watch history", "Videos you have watched on this device or imported.")
+        if (items.itemCount > 0) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 18.dp),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(onClick = { showClear = true }) {
+                    Icon(Icons.Default.Delete, contentDescription = null)
+                    Text("Clear history", modifier = Modifier.padding(start = 4.dp))
+                }
+            }
+        }
         Box(Modifier.weight(1f)) {
-            PagedList(items, key = { it.id }, emptyTitle = "No watch history", emptyHint = "Imported watch history appears here, newest first.", actionLabel = "Import Takeout", onAction = onImport) { VideoRow(it, onOpenVideo) }
+            PagedList(items, key = { it.id }, emptyTitle = "No watch history", emptyHint = "Imported watch history appears here, newest first.", actionLabel = "Import Takeout", onAction = onImport) {
+                VideoRow(it, onOpenVideo, trailingContent = {
+                    IconButton(onClick = { vm.removeHistoryEntry(it.id) }) {
+                        Icon(Icons.Default.Delete, contentDescription = "Remove from watch history")
+                    }
+                })
+            }
         }
     }
+    if (showClear) AlertDialog(
+        onDismissRequest = { showClear = false },
+        title = { Text("Clear watch history?") },
+        text = { Text("This removes your local watch history and saved playback positions on this device. Your playlists, likes, subscriptions and downloads stay.") },
+        confirmButton = {
+            TextButton(onClick = { showClear = false; vm.clearHistory() }) { Text("Clear") }
+        },
+        dismissButton = { TextButton(onClick = { showClear = false }) { Text("Cancel") } }
+    )
 }
 
 @Composable
@@ -412,12 +452,28 @@ fun SearchScreen(
             if (query.isBlank()) {
                 if (recent.isNotEmpty()) {
                     item {
-                        Text("Recent searches", style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = Modifier.padding(start = 16.dp, top = 18.dp, bottom = 6.dp))
+                        Row(
+                            Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 0.dp),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "Recent searches",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f).padding(top = 8.dp, bottom = 6.dp)
+                            )
+                            TextButton(onClick = vm::clearRecentSearches) { Text("Clear all") }
+                        }
                     }
                     items(recent, key = { it.id }) { item ->
                         ListItem(
                             headlineContent = { Text(item.query) },
                             leadingContent = { Icon(Icons.Default.Search, contentDescription = null) },
+                            trailingContent = {
+                                IconButton(onClick = { vm.removeRecentSearch(item.query) }) {
+                                    Icon(Icons.Default.Clear, contentDescription = "Remove recent search")
+                                }
+                            },
                             modifier = Modifier.clickable { vm.useSuggestion(item.query) }
                         )
                     }

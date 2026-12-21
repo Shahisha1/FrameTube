@@ -3,10 +3,12 @@ package app.frame.video.core.datastore
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import app.frame.video.domain.PlaybackSpeed
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -25,6 +27,9 @@ class FramePreferences(private val context: Context) {
     private val mutedKeywordsKey = stringPreferencesKey("feed_muted_keywords")
     private val maxPerChannelKey = intPreferencesKey("feed_max_per_channel")
     private val accentPaletteKey = stringPreferencesKey("accent_palette")
+    private val playbackSpeedKey = floatPreferencesKey("playback_speed")
+    private val deArrowEnabledKey = booleanPreferencesKey("dearrow_enabled")
+    private val returnDislikeEnabledKey = booleanPreferencesKey("return_dislike_enabled")
 
     val darkMode: Flow<Boolean?> = context.frameDataStore.data.map { it[darkModeKey] }
     val dynamicColor: Flow<Boolean> = context.frameDataStore.data.map { it[dynamicColorKey] ?: false }
@@ -39,6 +44,11 @@ class FramePreferences(private val context: Context) {
     val mutedKeywords: Flow<String> = context.frameDataStore.data.map { it[mutedKeywordsKey].orEmpty() }
     val maxPerChannel: Flow<Int> = context.frameDataStore.data.map { (it[maxPerChannelKey] ?: 3).coerceIn(1, 10) }
     val accentPalette: Flow<String> = context.frameDataStore.data.map { it[accentPaletteKey]?.takeIf { value -> value in ACCENT_PALETTES } ?: "red" }
+    val playbackSpeed: Flow<Float> = context.frameDataStore.data.map {
+        PlaybackSpeed.normalize(it[playbackSpeedKey] ?: 1f)
+    }
+    val deArrowEnabled: Flow<Boolean> = context.frameDataStore.data.map { it[deArrowEnabledKey] ?: false }
+    val returnDislikeEnabled: Flow<Boolean> = context.frameDataStore.data.map { it[returnDislikeEnabledKey] ?: false }
 
     suspend fun setDarkMode(enabled: Boolean) {
         context.frameDataStore.edit { it[darkModeKey] = enabled }
@@ -72,6 +82,18 @@ class FramePreferences(private val context: Context) {
 
     suspend fun setAccentPalette(palette: String) {
         context.frameDataStore.edit { it[accentPaletteKey] = palette.takeIf { it in ACCENT_PALETTES } ?: "red" }
+    }
+
+    suspend fun setPlaybackSpeed(speed: Float) {
+        context.frameDataStore.edit { it[playbackSpeedKey] = PlaybackSpeed.normalize(speed) }
+    }
+
+    suspend fun setDeArrow(enabled: Boolean) {
+        context.frameDataStore.edit { it[deArrowEnabledKey] = enabled }
+    }
+
+    suspend fun setReturnDislike(enabled: Boolean) {
+        context.frameDataStore.edit { it[returnDislikeEnabledKey] = enabled }
     }
 
     companion object {

@@ -120,6 +120,12 @@ interface LibraryDao {
     @Query("SELECT v.* FROM videos v INNER JOIN playlist_entries e ON e.videoId = v.id WHERE e.playlistId = :playlistId ORDER BY e.position")
     fun observePlaylistVideos(playlistId: String): Flow<List<VideoEntity>>
 
+    @Query("SELECT v.* FROM videos v INNER JOIN playlist_entries e ON e.videoId = v.id WHERE e.playlistId = :playlistId ORDER BY e.position")
+    suspend fun getPlaylistVideos(playlistId: String): List<VideoEntity>
+
+    @Query("SELECT playlistId FROM playlist_entries WHERE videoId = :videoId")
+    fun observePlaylistIdsForVideo(videoId: String): Flow<List<String>>
+
     @Query("SELECT * FROM videos WHERE title LIKE '%' || :query || '%' ORDER BY title COLLATE NOCASE LIMIT :limit")
     suspend fun searchTitles(query: String, limit: Int = 100): List<VideoEntity>
 
@@ -147,6 +153,12 @@ interface LibraryDao {
 
     @Query("SELECT v.* FROM videos v JOIN (SELECT videoId, MAX(watchedAt) AS lastAt FROM watch_history GROUP BY videoId) h ON h.videoId = v.id ORDER BY h.lastAt DESC LIMIT :limit")
     fun observeRecentHistory(limit: Int): Flow<List<VideoEntity>>
+
+    @Query("SELECT * FROM watch_history ORDER BY watchedAt DESC LIMIT :limit")
+    fun observeRecentHistoryEntries(limit: Int): Flow<List<WatchHistoryEntity>>
+
+    @Query("SELECT * FROM videos WHERE id IN (:ids)")
+    suspend fun getVideosByIds(ids: List<String>): List<VideoEntity>
 
 
     // In-app likes and playback progress (M1/M2).
@@ -194,6 +206,9 @@ interface LibraryDao {
     @Query("SELECT COUNT(*) FROM channels") fun countChannels(): Flow<Int>
     @Query("SELECT COUNT(*) FROM playlists") fun countPlaylists(): Flow<Int>
     @Query("SELECT COUNT(DISTINCT videoId) FROM watch_history") fun countWatched(): Flow<Int>
+
+    @Query("DELETE FROM watch_history WHERE videoId = :videoId")
+    suspend fun deleteWatchHistoryEntry(videoId: String)
 
     // ---- Delete everything imported (Settings > Delete library data) ----
     @Query("DELETE FROM playlist_entries") suspend fun deletePlaylistEntries()
