@@ -45,6 +45,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
@@ -336,19 +337,49 @@ class DiscoveryViewModel(
     private val _state = MutableStateFlow(SubscriptionFeedUiState())
     val state: StateFlow<SubscriptionFeedUiState> = _state
 
+    private var feedLoadJob: Job? = null
+    private var discoveryLoadJob: Job? = null
+    private var lastDiscoveryRefreshAt = 0L
+
     init {
         viewModelScope.launch {
-            repo.observeSubscribedChannels().collectLatest { channels -> loadFeed(channels) }
+            repo.observeSubscribedChannels().collectLatest { channels ->
+                feedLoadJob?.cancel()
+                feedLoadJob = launch { loadFeed(channels) }
+            }
         }
         viewModelScope.launch {
-            repo.observeRecentHistory(12).collectLatest { history -> loadDiscovery(history) }
+            combine(repo.observeRecentHistory(12), repo.observeSearchHistory(12)) { history, searches -> history to searches }
+                .debounce(450)
+                .distinctUntilChanged { old, new ->
+                    old.first.map { it.id to it.title } == new.first.map { it.id to it.title } &&
+                        old.second.map { it.id to it.query } == new.second.map { it.id to it.query }
+                }
+                .collectLatest { (history, searches) ->
+                    discoveryLoadJob?.cancel()
+                    discoveryLoadJob = launch { loadDiscovery(history, searches.map { it.query }) }
+                }
         }
+    }
+
+    fun ensureShortsLoaded() {
+        if (_state.value.shortsVideos.isEmpty() && !_state.value.shortsLoading) {
+            viewModelScope.launch { loadFallbackShorts() }
+        }
+    }
+
+    fun refreshIfStale() {
+        if (System.currentTimeMillis() - lastDiscoveryRefreshAt >= 300000L) refresh()
     }
 
     fun refresh() {
         viewModelScope.launch {
-            loadFeed(repo.observeSubscribedChannels().first())
-            loadDiscovery(repo.observeRecentHistory(12).first())
+            // Cancel in-flight work, then reload once. The observers remain the
+            // single source of truth for subsequent database changes.
+            feedLoadJob?.cancel()
+            discoveryLoadJob?.cancel()
+            feedLoadJob = launch { loadFeed(repo.observeSubscribedChannels().first()) }
+            discoveryLoadJob = launch { loadDiscovery(repo.observeRecentHistory(12).first(), repo.observeSearchHistory(12).first().map { it.query }) }
         }
     }
 
@@ -377,9 +408,10 @@ class DiscoveryViewModel(
         }
     }
 
-    private suspend fun loadDiscovery(history: List<VideoEntity>) {
+    private suspend fun loadDiscovery(history: List<VideoEntity>, searches: List<String>) {
+        lastDiscoveryRefreshAt = System.currentTimeMillis()
         val titles = history.mapNotNull { it.title.takeIf(String::isNotBlank) }
-        val queries = app.frame.video.domain.HomeRecommendationEngine.buildQueries(titles)
+        val queries = app.frame.video.domain.HomeRecommendationEngine.buildQueries(titles, searches)
         val personalQueries = queries.filterNot { it in setOf("popular videos", "trending videos") }
         val context = personalQueries.firstOrNull()
         _state.value = _state.value.copy(discoveryLoading = true, discoveryError = null)
@@ -401,9 +433,12 @@ class DiscoveryViewModel(
                 }.awaitAll()
             }
 
-            val videos = app.frame.video.domain.HomeRecommendationEngine.interleave(
+            val blended = app.frame.video.domain.HomeRecommendationEngine.interleave(
                 batches = responses.mapNotNull { (_, response) -> response?.items },
-                limit = 36
+                limit = 48
+            )
+            val videos = app.frame.video.domain.HomeRecommendationEngine.rank(
+                candidates = blended, recentTitles = titles, recentSearches = searches, limit = 36
             )
             val perQuery = responses.mapNotNull { (query, response) -> response?.let { query to it.items } }.toMap()
             val error = responses.mapNotNull { (_, response) -> response?.errorMessage }.firstOrNull()
@@ -489,24 +524,44 @@ class DiscoveryViewModel(
             // A single generic "shorts" query can return sparse or inconsistent
             // results. Blend a few focused searches, then keep only short-form
             // candidates so the vertical feed has a useful starting queue.
-            val queries = listOf("shorts", "youtube shorts", "trending shorts")
+            val queries = listOf("shorts", "youtube shorts", "trending shorts", "viral shorts")
             val gate = Semaphore(3)
             val responses = coroutineScope {
                 queries.map { query ->
                     async {
                         gate.withPermit {
-                            withTimeoutOrNull(15_000) { videoProvider.searchVideos(query) }
+                            withTimeoutOrNull(15_000) { videoProvider.searchVideos(query, contentFilter = "shorts") }
                         }
                     }
                 }.awaitAll()
             }
-            val batches = responses.map { response ->
+            val filteredBatches = responses.map { response ->
                 response?.items.orEmpty().filter { it.isShortsCandidate() }
             }
-            val shorts = app.frame.video.domain.HomeRecommendationEngine.interleave(
-                batches = batches,
+            var shorts = app.frame.video.domain.HomeRecommendationEngine.interleave(
+                batches = filteredBatches,
                 limit = 48
             ).distinctBy { it.videoId }.take(40)
+
+            // Some extractor versions do not support the Shorts search filter.
+            // Retry without it, then retain only explicitly flagged or short-duration items.
+            if (shorts.isEmpty()) {
+                val broadResponses = coroutineScope {
+                    queries.take(3).map { query ->
+                        async {
+                            gate.withPermit {
+                                withTimeoutOrNull(12_000) { videoProvider.searchVideos(query) }
+                            }
+                        }
+                    }.awaitAll()
+                }
+                shorts = app.frame.video.domain.HomeRecommendationEngine.interleave(
+                    batches = broadResponses.map { response ->
+                        response?.items.orEmpty().filter { it.isShortsCandidate() }
+                    },
+                    limit = 48
+                ).distinctBy { it.videoId }.take(40)
+            }
             val error = responses.mapNotNull { it?.errorMessage }.firstOrNull()
             val timedOut = responses.all { it == null }
             _state.value = _state.value.copy(

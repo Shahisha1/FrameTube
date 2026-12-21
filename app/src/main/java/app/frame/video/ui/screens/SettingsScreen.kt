@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
@@ -28,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -55,6 +57,8 @@ fun SettingsScreen(
     dynamicColor: Boolean,
     onToggleDynamicColor: (Boolean) -> Unit,
     accentPalette: String,
+    contentCountry: String,
+    onSetContentCountry: (String) -> Unit,
     onSetAccentPalette: (String) -> Unit,
     piped: PipedConfig,
     onSetPiped: (enabled: Boolean, url: String) -> Unit,
@@ -75,6 +79,7 @@ fun SettingsScreen(
     var urlText by remember(piped.instanceUrl) { mutableStateOf(piped.instanceUrl) }
     var keywordText by remember(mutedKeywords) { mutableStateOf(mutedKeywords) }
     var showConsent by remember { mutableStateOf(false) }
+    var showCountryPicker by remember { mutableStateOf(false) }
     var showDelete by remember { mutableStateOf(false) }
     val urlValid = PipedApi.normalizeInstanceUrl(urlText) != null
     val supportsDynamicColor = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
@@ -109,6 +114,16 @@ fun SettingsScreen(
                     )
                 }
             }
+        }
+
+        SettingsSection("Discovery region", "Choose which country shapes public trending and search results", Icons.Default.Search) {
+            val countries = listOf("NP" to "Nepal", "IN" to "India", "BD" to "Bangladesh", "US" to "United States", "GB" to "United Kingdom", "AU" to "Australia", "CA" to "Canada", "JP" to "Japan", "KR" to "South Korea", "DE" to "Germany", "FR" to "France", "BR" to "Brazil", "ID" to "Indonesia", "PH" to "Philippines", "LK" to "Sri Lanka", "PK" to "Pakistan")
+            val selectedName = countries.firstOrNull { it.first == contentCountry }?.second ?: contentCountry
+            ListItem(
+                headlineContent = { Text(selectedName) },
+                supportingContent = { Text("Used by NewPipe when requesting public discovery results. This stays on your device.") },
+                trailingContent = { TextButton(onClick = { showCountryPicker = true }) { Text("Change") } }
+            )
         }
 
         SettingsSection("Playback", "SponsorBlock and playback preferences", Icons.Default.PlayArrow) {
@@ -231,6 +246,35 @@ fun SettingsScreen(
         Text("FrameTube · Independent video client", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 
+    if (showCountryPicker) AlertDialog(
+        onDismissRequest = { showCountryPicker = false },
+        title = { Text("Discovery region") },
+        text = {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                listOf(
+                    "NP" to "Nepal", "IN" to "India", "BD" to "Bangladesh",
+                    "US" to "United States", "GB" to "United Kingdom",
+                    "AU" to "Australia", "CA" to "Canada", "JP" to "Japan",
+                    "KR" to "South Korea", "DE" to "Germany", "FR" to "France",
+                    "BR" to "Brazil", "ID" to "Indonesia", "PH" to "Philippines",
+                    "LK" to "Sri Lanka", "PK" to "Pakistan"
+                ).forEach { (code, name) ->
+                    TextButton(
+                        onClick = { onSetContentCountry(code); showCountryPicker = false },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (contentCountry == code) "✓  $name" else name)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { showCountryPicker = false }) { Text("Close") }
+        }
+    )
     if (showConsent) AlertDialog(
         onDismissRequest = { showConsent = false },
         title = { Text("Use Piped playback?") },
@@ -254,28 +298,33 @@ private fun SettingsSection(
     icon: ImageVector,
     content: @Composable () -> Unit
 ) {
-    Column(
-        Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.34f)
     ) {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+        Column(
+            Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(24.dp)
-            )
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+            ) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp)
+                )
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                    Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
+            content()
         }
-        content()
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 

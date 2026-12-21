@@ -18,6 +18,7 @@ data class PipedConfig(val enabled: Boolean, val instanceUrl: String)
 
 class FramePreferences(private val context: Context) {
     private val darkModeKey = booleanPreferencesKey("dark_mode")
+    private val contentCountryKey = stringPreferencesKey("content_country")
     private val dynamicColorKey = booleanPreferencesKey("dynamic_color")
     private val pipedEnabledKey = booleanPreferencesKey("piped_enabled")
     private val pipedUrlKey = stringPreferencesKey("piped_instance_url")
@@ -32,6 +33,7 @@ class FramePreferences(private val context: Context) {
     private val returnDislikeEnabledKey = booleanPreferencesKey("return_dislike_enabled")
 
     val darkMode: Flow<Boolean?> = context.frameDataStore.data.map { it[darkModeKey] }
+    val contentCountry: Flow<String> = context.frameDataStore.data.map { it[contentCountryKey] ?: "NP" }
     val dynamicColor: Flow<Boolean> = context.frameDataStore.data.map { it[dynamicColorKey] ?: false }
     val pipedConfig: Flow<PipedConfig> = context.frameDataStore.data.map {
         PipedConfig(it[pipedEnabledKey] ?: false, it[pipedUrlKey].orEmpty())
@@ -49,6 +51,11 @@ class FramePreferences(private val context: Context) {
     }
     val deArrowEnabled: Flow<Boolean> = context.frameDataStore.data.map { it[deArrowEnabledKey] ?: false }
     val returnDislikeEnabled: Flow<Boolean> = context.frameDataStore.data.map { it[returnDislikeEnabledKey] ?: false }
+
+    suspend fun setContentCountry(countryCode: String) {
+        val normalized = countryCode.uppercase().takeIf { it in CONTENT_COUNTRIES } ?: "NP"
+        context.frameDataStore.edit { it[contentCountryKey] = normalized }
+    }
 
     suspend fun setDarkMode(enabled: Boolean) {
         context.frameDataStore.edit { it[darkModeKey] = enabled }
@@ -97,6 +104,7 @@ class FramePreferences(private val context: Context) {
     }
 
     companion object {
+        val CONTENT_COUNTRIES = setOf("NP", "IN", "BD", "US", "GB", "AU", "CA", "JP", "KR", "DE", "FR", "BR", "ID", "PH", "LK", "PK")
         val ACCENT_PALETTES = setOf("ember", "red", "blue", "violet", "green")
         val SPONSORBLOCK_CATEGORIES = setOf(
             "sponsor", "selfpromo", "interaction", "intro", "outro",

@@ -22,7 +22,7 @@
 | **Details** | Chapters from descriptions, public comments, related videos, playlists and a shared user queue. |
 | **Community data** | Optional DeArrow titles and Return YouTube Dislike counts. Both are off by default and never block playback. |
 | **SponsorBlock** | Skip community-submitted segments, with a switch for each category. Off by default. |
-| **Home and channels** | Continue watching shelf, topic chips from recent watch titles, subscribed uploads and channel Home/Videos/Shorts tabs. |
+| **Home and channels** | Pull-to-refresh, quick discovery categories (Movies, Music, Gaming, News, Sports, Learning and Podcasts), topic suggestions from recent watch titles, subscribed uploads and channel Home/Videos/Shorts tabs. |
 | **Library** | Subscriptions, likes, history and playlists, all stored on your device. Playlist save and play-all queue. |
 | **Subscriptions feed** | Recent uploads from channels you follow, with filters for Shorts, muted words and repeat uploads. |
 | **Takeout import** | Bring in your subscriptions and playlists from Google Takeout after a preview. |
@@ -33,6 +33,17 @@
 
 > [!NOTE]
 > There is no sign-in and nothing syncs to a Google account. The feed is a filtered view of public uploads, not a personal recommendation profile. When SponsorBlock, DeArrow or Return YouTube Dislike is on, only the current video ID is sent to its public API. Comments use public NewPipe extraction and are not stored.
+
+## Project references
+
+FrameTube is an independent implementation. These projects informed product decisions and feature research; this does not imply affiliation or that their source code is included.
+
+- [SparkTube](https://github.com/devfahim00/SparkTube) — reference for an anonymous, region-aware discovery experience, a dedicated music destination, and locally stored history and favorites.
+- [NewPipe](https://github.com/TeamNewPipe/NewPipe) — NewPipeExtractor integration and reference for account-free public media extraction.
+- [Flow](https://github.com/Flow-Tube/Flow) — reference for a modern Compose-based video client and local discovery concepts.
+- [StreamTube](https://github.com/shreyas-bangera/streamtube) — reference for familiar playback gestures and touch interaction patterns.
+
+Feature availability and implementation in FrameTube may differ from these projects. See [third-party notices](THIRD_PARTY_NOTICES.md) for dependency licensing.
 
 ## Build
 

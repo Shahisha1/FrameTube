@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MoreVert
@@ -29,6 +30,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -38,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -123,7 +126,9 @@ fun FrameApp(
     val hideShorts by container.preferences.hideShorts.collectAsStateWithLifecycle(initialValue = false)
     val mutedKeywords by container.preferences.mutedKeywords.collectAsStateWithLifecycle(initialValue = "")
     val maxPerChannel by container.preferences.maxPerChannel.collectAsStateWithLifecycle(initialValue = 3)
-    val accentPalette by container.preferences.accentPalette.collectAsStateWithLifecycle(initialValue = "red")
+    val accentPalette by container.preferences.accentPalette.collectAsStateWithLifecycle(initialValue = "ember")
+    val contentCountry by container.preferences.contentCountry.collectAsStateWithLifecycle(initialValue = "NP")
+    LaunchedEffect(contentCountry) { app.frame.video.data.remote.newpipe.NewPipeClient.setContentCountry(contentCountry) }
 
     val items = listOf(
         NavItem(Routes.HOME, "Home", Icons.Default.Home),
@@ -192,11 +197,34 @@ fun FrameApp(
                         IconButton(onClick = { topMenuExpanded = true }) {
                             Icon(Icons.Default.MoreVert, contentDescription = "More options")
                         }
-                        DropdownMenu(expanded = topMenuExpanded, onDismissRequest = { topMenuExpanded = false }) {
+                        DropdownMenu(
+                            expanded = topMenuExpanded,
+                            onDismissRequest = { topMenuExpanded = false },
+                            shape = MaterialTheme.shapes.large,
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            tonalElevation = 4.dp
+                        ) {
                             DropdownMenuItem(
-                                text = { Text("Cast") },
-                                onClick = { topMenuExpanded = false }
+                                text = { Text("Subscriptions") },
+                                leadingIcon = { Icon(Icons.Default.Subscriptions, contentDescription = null) },
+                                onClick = { topMenuExpanded = false; nav.navigate(Routes.SUBSCRIPTIONS) }
                             )
+                            DropdownMenuItem(
+                                text = { Text("Playlists") },
+                                leadingIcon = { Icon(Icons.Default.VideoLibrary, contentDescription = null) },
+                                onClick = { topMenuExpanded = false; nav.navigate(Routes.PLAYLISTS) }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Watch history") },
+                                leadingIcon = { Icon(Icons.Default.Refresh, contentDescription = null) },
+                                onClick = { topMenuExpanded = false; nav.navigate(Routes.HISTORY) }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Liked videos") },
+                                leadingIcon = { Icon(Icons.Default.Favorite, contentDescription = null) },
+                                onClick = { topMenuExpanded = false; nav.navigate(Routes.LIKED) }
+                            )
+                            HorizontalDivider()
                             DropdownMenuItem(
                                 text = { Text("Settings") },
                                 leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) },
@@ -434,6 +462,8 @@ fun FrameApp(
                         dynamicColor = dynamicColor,
                         onToggleDynamicColor = onToggleDynamicColor,
                         accentPalette = accentPalette,
+                        contentCountry = contentCountry,
+                        onSetContentCountry = { code -> scope.launch { container.preferences.setContentCountry(code) } },
                         onSetAccentPalette = { palette -> scope.launch { container.preferences.setAccentPalette(palette) } },
                         piped = piped,
                         onSetPiped = { enabled, url -> scope.launch { container.preferences.setPiped(enabled, url.trim()) } },

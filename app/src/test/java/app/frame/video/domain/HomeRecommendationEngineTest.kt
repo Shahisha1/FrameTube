@@ -15,9 +15,14 @@ class HomeRecommendationEngineTest {
         val keyboardQueries = HomeRecommendationEngine.buildQueries(
             listOf("A quiet mechanical keyboard build")
         )
+        val searchQueries = HomeRecommendationEngine.buildQueries(
+            emptyList(),
+            recentSearches = listOf("Kotlin Compose")
+        )
 
         assertTrue(gamingQueries.any { it.contains("gaming pc") })
         assertTrue(keyboardQueries.any { it.contains("mechanical keyboard") })
+        assertTrue(searchQueries.first().contains("kotlin compose"))
         assertEquals("popular videos", gamingQueries[gamingQueries.size - 2])
         assertEquals("trending videos", gamingQueries.last())
     }
@@ -50,6 +55,17 @@ class HomeRecommendationEngineTest {
         )
 
         assertEquals(listOf("a", "b", "f", "d", "g"), result.map { it.videoId })
+    }
+
+    @Test
+    fun rankingPrioritizesSearchIntentAndSpreadsChannels() {
+        fun video(id: String, title: String, channel: String) = VideoMetadataResult(id, title, null, null, MetadataAvailability.AVAILABLE, channelName = channel)
+        val ranked = HomeRecommendationEngine.rank(
+            listOf(video("a", "Cooking pasta", "Kitchen"), video("b", "Kotlin Compose player", "Dev"), video("c", "Compose animation", "Dev"), video("d", "Kotlin Android app", "Mobile")),
+            emptyList(), listOf("Kotlin Compose"), limit = 4, maxPerChannel = 1
+        )
+        assertEquals("b", ranked.first().videoId)
+        assertEquals(4, ranked.map { it.videoId }.distinct().size)
     }
 
     @Test
