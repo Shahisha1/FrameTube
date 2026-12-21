@@ -126,7 +126,7 @@ fun FrameApp(
     val hideShorts by container.preferences.hideShorts.collectAsStateWithLifecycle(initialValue = false)
     val mutedKeywords by container.preferences.mutedKeywords.collectAsStateWithLifecycle(initialValue = "")
     val maxPerChannel by container.preferences.maxPerChannel.collectAsStateWithLifecycle(initialValue = 3)
-    val accentPalette by container.preferences.accentPalette.collectAsStateWithLifecycle(initialValue = "ember")
+    val accentPalette by container.preferences.accentPalette.collectAsStateWithLifecycle(initialValue = "red")
     val contentCountry by container.preferences.contentCountry.collectAsStateWithLifecycle(initialValue = "NP")
     LaunchedEffect(contentCountry) { app.frame.video.data.remote.newpipe.NewPipeClient.setContentCountry(contentCountry) }
 

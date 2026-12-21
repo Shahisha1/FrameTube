@@ -5,6 +5,10 @@ import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
 import android.widget.Toast
 import android.media.AudioManager
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -160,6 +164,7 @@ fun PlayerScreen(
     var showPlaylistPicker by remember(videoId) { mutableStateOf(false) }
     var showComments by remember(videoId) { mutableStateOf(false) }
     val liked by remember(videoId) { library.observeIsLiked(videoId) }.collectAsStateWithLifecycle(initialValue = false)
+    var fullscreen by remember(videoId) { mutableStateOf(false) }
     val deArrowEnabled by preferences.deArrowEnabled.collectAsStateWithLifecycle(initialValue = false)
     val returnDislikeEnabled by preferences.returnDislikeEnabled.collectAsStateWithLifecycle(initialValue = false)
     val communityTitle by vm.communityTitle.collectAsStateWithLifecycle()
@@ -183,7 +188,6 @@ fun PlayerScreen(
     val videoTitle = (if (deArrowEnabled) communityTitle else null)?.takeIf { it.isNotBlank() }
         ?: metadata?.title?.takeIf { it.isNotBlank() }
         ?: "Video"
-    val currentStreamUrl = (state as? PlayerUiState.Ready)?.source?.uri
     val metadataLine = metadata?.let { info ->
         listOfNotNull(
             info.viewCount?.takeIf { it >= 0L }?.let { "${compactVideoCount(it)} views" },
@@ -280,7 +284,7 @@ fun PlayerScreen(
     }
 
     Column(
-        Modifier.fillMaxSize().then(if (isInPip) Modifier else Modifier.verticalScroll(rememberScrollState())),
+        Modifier.fillMaxSize().then(if (isInPip || fullscreen) Modifier else Modifier.verticalScroll(rememberScrollState())),
         verticalArrangement = Arrangement.spacedBy(0.dp)
     ) {
         when (val s = state) {
@@ -299,6 +303,8 @@ fun PlayerScreen(
             is PlayerUiState.Ready -> ExoSurface(
                 videoId, s.source, vm, session, preferences, onBack,
                 isInPip = isInPip,
+                fullscreen = fullscreen,
+                onFullscreenChanged = { fullscreen = it },
                 onEnterPip = onEnterPip,
                 onPipEligibleChanged = onPipEligibleChanged
             )
@@ -314,7 +320,7 @@ fun PlayerScreen(
             }
         }
 
-        if (!isInPip) Column(
+        if (!isInPip && !fullscreen) Column(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -520,20 +526,16 @@ fun PlayerScreen(
                     border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
                 ) {
                     TextButton(
-                        enabled = currentStreamUrl != null,
+                        enabled = state is PlayerUiState.Ready,
                         onClick = {
                             scope.launch {
                                 try {
-                                    withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                        downloadStore.enqueue(currentStreamUrl.orEmpty(), videoTitle)
-                                    }
-                                    Toast.makeText(context, "Download started", Toast.LENGTH_SHORT).show()
+                                    downloadStore.enqueueVideo(videoId, videoTitle)
+                                    Toast.makeText(context, "Added to FrameTube downloads", Toast.LENGTH_SHORT).show()
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
                                 } catch (error: Exception) {
-                                    Toast.makeText(
-                                        context,
-                                        error.message ?: "This stream is not available for direct download.",
-                                        Toast.LENGTH_LONG
-                                    ).show()
+                                    Toast.makeText(context, error.message ?: "No offline-ready stream is available for this video.", Toast.LENGTH_LONG).show()
                                 }
                             }
                         }
@@ -635,6 +637,8 @@ private fun ExoSurface(
     preferences: FramePreferences,
     onBack: () -> Unit,
     isInPip: Boolean,
+    fullscreen: Boolean,
+    onFullscreenChanged: (Boolean) -> Unit,
     onEnterPip: (() -> Unit)?,
     onPipEligibleChanged: (Boolean) -> Unit
 ) {
@@ -670,11 +674,10 @@ private fun ExoSurface(
     val activity = remember(context) { context.findActivity() }
     val density = LocalDensity.current
     val swipeThresholdPx = with(density) { 110.dp.toPx() }
-    var fullscreen by remember(activity) { mutableStateOf(false) }
     val originalOrientation = remember(activity) { activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
     val setFullscreen: (Boolean) -> Unit = { enabled ->
         activity?.let { host ->
-            fullscreen = enabled
+            onFullscreenChanged(enabled)
             host.requestedOrientation = if (enabled) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else originalOrientation
             val bars = WindowInsetsControllerCompat(host.window, host.window.decorView)
             if (enabled) {
@@ -748,7 +751,7 @@ private fun ExoSurface(
     }
     LaunchedEffect(controlsVisible, isPlaying) {
         if (controlsVisible && isPlaying) {
-            delay(3_500)
+            delay(2_600)
             controlsVisible = false
         }
     }
@@ -792,7 +795,7 @@ private fun ExoSurface(
     }
 
     Box(
-        Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+        (if (fullscreen) Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(16f / 9f))
             .background(Color.Black)
             .onSizeChanged { playerSize = it }
     ) {
@@ -924,7 +927,11 @@ private fun ExoSurface(
                     )
                 }
         )
-        if (controlsVisible && !isInPip) {
+        AnimatedVisibility(
+            visible = controlsVisible && !isInPip,
+            enter = fadeIn(animationSpec = tween(140)),
+            exit = fadeOut(animationSpec = tween(110))
+        ) {
             Box(
                 Modifier.fillMaxSize().background(
                     Brush.verticalGradient(
