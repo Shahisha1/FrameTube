@@ -99,7 +99,9 @@ fun VideoRow(
     metadataLine: String? = null,
     trailingContent: (@Composable () -> Unit)? = null
 ) {
-    val title = video.title.takeIf { it.isNotBlank() && it != video.id } ?: "Untitled video"
+    val title = video.title.takeIf { it.isNotBlank() && it != video.id } ?: "Video title unavailable"
+    val thumbnail = video.thumbnailUrl?.takeIf { it.isNotBlank() }
+        ?: "https://i.ytimg.com/vi/${video.id}/hqdefault.jpg"
     Row(
         Modifier.fillMaxWidth().clickable(onClickLabel = "Open video") { onOpen(video.id) }
             .padding(horizontal = 12.dp, vertical = 7.dp),
@@ -107,8 +109,8 @@ fun VideoRow(
         verticalAlignment = Alignment.Top
     ) {
         Box(Modifier.size(144.dp, 81.dp)) {
-            if (!video.thumbnailUrl.isNullOrBlank()) {
-                VideoThumbnail(video.thumbnailUrl, Modifier.fillMaxSize())
+            if (thumbnail.isNotBlank()) {
+                VideoThumbnail(thumbnail, Modifier.fillMaxSize())
             } else {
                 Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
                     Icon(Icons.Default.PlayArrow, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
