@@ -9,6 +9,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -905,7 +906,21 @@ private fun ExoSurface(
                         }
                     )
                 }
-                .clickable { controlsVisible = !controlsVisible }
+                .pointerInput(player, videoId, playerSize) {
+                    detectTapGestures(
+                        onDoubleTap = { offset ->
+                            if (offset.x < playerSize.width / 2f) {
+                                player.seekBack()
+                                dragHint = "−10 seconds"
+                            } else {
+                                player.seekForward()
+                                dragHint = "+10 seconds"
+                            }
+                            controlsVisible = true
+                        },
+                        onTap = { controlsVisible = !controlsVisible }
+                    )
+                }
         )
         if (controlsVisible && !isInPip) {
             Box(
