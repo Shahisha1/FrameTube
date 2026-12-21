@@ -67,7 +67,9 @@ class RoomLibraryRepository(private val dao: LibraryDao) : LibraryRepository {
             id = videoId, title = realTitle ?: videoId, thumbnailUrl = thumbnailUrl,
             source = "APP", metadataUpdatedAt = if (realTitle != null) now else null
         )))
-        if (realTitle != null) dao.fillPlaceholderMetadata(videoId, realTitle, thumbnailUrl, now)
+        if (realTitle != null || !thumbnailUrl.isNullOrBlank()) {
+            dao.fillPlaceholderMetadata(videoId, realTitle ?: videoId, thumbnailUrl, now)
+        }
     }
     override suspend fun recordPlay(videoId: String, startSeconds: Long): Long =
         dao.insertHistoryEntry(WatchHistoryEntity(videoId = videoId, watchedAt = System.currentTimeMillis(), positionSeconds = startSeconds))
