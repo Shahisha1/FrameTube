@@ -224,8 +224,25 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
         run: |
-          gh release create "$RELEASE_TAG" release-assets/*.apk \
-            --repo "$GITHUB_REPOSITORY" \
-            --verify-tag \
-            --title "FrameTube $RELEASE_TAG" \
-            --generate-notes
+          # Manual dispatch creates and pushes the tag with FRAME_RELEASE_TOKEN.
+          # That push also triggers this workflow's tag-push event. Both runs can
+          # reach publish, so make publication safe when the release already exists.
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $RELEASE_TAG already exists; checking its APK asset."
+            if ! gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -Fxq "FrameTube-$RELEASE_TAG.apk"; then
+              gh release upload "$RELEASE_TAG" release-assets/*.apk --repo "$GITHUB_REPOSITORY"
+            else
+              echo "FrameTube-$RELEASE_TAG.apk is already published; leaving the existing release untouched."
+            fi
+          else
+            gh release create "$RELEASE_TAG" release-assets/*.apk \
+              --repo "$GITHUB_REPOSITORY" \
+              --verify-tag \
+              --title "FrameTube $RELEASE_TAG" \
+              --generate-notes || {
+                # Another workflow run may have created the release between the
+                # existence check and create. Treat that race as a successful publish.
+                gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null
+                echo "Release $RELEASE_TAG was created by another workflow run."
+              }
+          fi
