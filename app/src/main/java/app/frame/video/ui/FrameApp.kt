@@ -38,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -123,7 +124,9 @@ fun FrameApp(
     val hideShorts by container.preferences.hideShorts.collectAsStateWithLifecycle(initialValue = false)
     val mutedKeywords by container.preferences.mutedKeywords.collectAsStateWithLifecycle(initialValue = "")
     val maxPerChannel by container.preferences.maxPerChannel.collectAsStateWithLifecycle(initialValue = 3)
-    val accentPalette by container.preferences.accentPalette.collectAsStateWithLifecycle(initialValue = "red")
+    val accentPalette by container.preferences.accentPalette.collectAsStateWithLifecycle(initialValue = "ember")
+    val contentCountry by container.preferences.contentCountry.collectAsStateWithLifecycle(initialValue = "NP")
+    LaunchedEffect(contentCountry) { app.frame.video.data.remote.newpipe.NewPipeClient.setContentCountry(contentCountry) }
 
     val items = listOf(
         NavItem(Routes.HOME, "Home", Icons.Default.Home),
@@ -434,6 +437,8 @@ fun FrameApp(
                         dynamicColor = dynamicColor,
                         onToggleDynamicColor = onToggleDynamicColor,
                         accentPalette = accentPalette,
+                        contentCountry = contentCountry,
+                        onSetContentCountry = { code -> scope.launch { container.preferences.setContentCountry(code) } },
                         onSetAccentPalette = { palette -> scope.launch { container.preferences.setAccentPalette(palette) } },
                         piped = piped,
                         onSetPiped = { enabled, url -> scope.launch { container.preferences.setPiped(enabled, url.trim()) } },

@@ -54,6 +54,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import app.frame.video.data.local.VideoEntity
 import app.frame.video.domain.provider.VideoMetadataResult
 import app.frame.video.ui.viewmodel.DiscoveryViewModel
@@ -93,6 +97,15 @@ fun HomeScreen(
     scrollToTopSignal: Int = 0
 ) {
     val listState = rememberLazyListState()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                delay(5 * 60 * 1000L)
+                discovery.refreshIfStale()
+            }
+        }
+    }
     LaunchedEffect(scrollToTopSignal) {
         if (scrollToTopSignal > 0) listState.animateScrollToItem(0)
     }

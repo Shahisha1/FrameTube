@@ -55,6 +55,8 @@ fun SettingsScreen(
     dynamicColor: Boolean,
     onToggleDynamicColor: (Boolean) -> Unit,
     accentPalette: String,
+    contentCountry: String,
+    onSetContentCountry: (String) -> Unit,
     onSetAccentPalette: (String) -> Unit,
     piped: PipedConfig,
     onSetPiped: (enabled: Boolean, url: String) -> Unit,
@@ -75,6 +77,7 @@ fun SettingsScreen(
     var urlText by remember(piped.instanceUrl) { mutableStateOf(piped.instanceUrl) }
     var keywordText by remember(mutedKeywords) { mutableStateOf(mutedKeywords) }
     var showConsent by remember { mutableStateOf(false) }
+    var showCountryPicker by remember { mutableStateOf(false) }
     var showDelete by remember { mutableStateOf(false) }
     val urlValid = PipedApi.normalizeInstanceUrl(urlText) != null
     val supportsDynamicColor = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
@@ -109,6 +112,16 @@ fun SettingsScreen(
                     )
                 }
             }
+        }
+
+        SettingsSection("Discovery region", "Choose which country shapes public trending and search results", Icons.Default.Search) {
+            val countries = listOf("NP" to "Nepal", "IN" to "India", "BD" to "Bangladesh", "US" to "United States", "GB" to "United Kingdom", "AU" to "Australia", "CA" to "Canada", "JP" to "Japan", "KR" to "South Korea", "DE" to "Germany", "FR" to "France", "BR" to "Brazil", "ID" to "Indonesia", "PH" to "Philippines", "LK" to "Sri Lanka", "PK" to "Pakistan")
+            val selectedName = countries.firstOrNull { it.first == contentCountry }?.second ?: contentCountry
+            ListItem(
+                headlineContent = { Text(selectedName) },
+                supportingContent = { Text("Used by NewPipe when requesting public discovery results. This stays on your device.") },
+                trailingContent = { TextButton(onClick = { showCountryPicker = true }) { Text("Change") } }
+            )
         }
 
         SettingsSection("Playback", "SponsorBlock and playback preferences", Icons.Default.PlayArrow) {
@@ -231,7 +244,7 @@ fun SettingsScreen(
         Text("FrameTube · Independent video client", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 
-    if (showConsent) AlertDialog(
+    if (showCountryPicker) AlertDialog(\n        onDismissRequest = { showCountryPicker = false },\n        title = { Text("Discovery region") },\n        text = {\n            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {\n                listOf("NP" to "Nepal", "IN" to "India", "BD" to "Bangladesh", "US" to "United States", "GB" to "United Kingdom", "AU" to "Australia", "CA" to "Canada", "JP" to "Japan", "KR" to "South Korea", "DE" to "Germany", "FR" to "France", "BR" to "Brazil", "ID" to "Indonesia", "PH" to "Philippines", "LK" to "Sri Lanka", "PK" to "Pakistan").forEach { (code, name) ->\n                    TextButton(onClick = { onSetContentCountry(code); showCountryPicker = false }, modifier = Modifier.fillMaxWidth()) { Text(if (contentCountry == code) "✓  $name" else name) }\n                }\n            }\n        },\n        confirmButton = { TextButton(onClick = { showCountryPicker = false }) { Text("Close") } }\n    )\n    if (showConsent) AlertDialog(
         onDismissRequest = { showConsent = false },
         title = { Text("Use Piped playback?") },
         text = { Text("This is an unofficial third-party service and may stop working. The server you choose can see video IDs and your IP address. Frame does not send your account or Takeout files.") },

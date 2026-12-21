@@ -45,6 +45,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
@@ -338,6 +339,7 @@ class DiscoveryViewModel(
 
     private var feedLoadJob: Job? = null
     private var discoveryLoadJob: Job? = null
+    private var lastDiscoveryRefreshAt = 0L
 
     init {
         viewModelScope.launch {
@@ -347,16 +349,21 @@ class DiscoveryViewModel(
             }
         }
         viewModelScope.launch {
-            repo.observeRecentHistory(12)
+            combine(repo.observeRecentHistory(12), repo.observeSearchHistory(12)) { history, searches -> history to searches }
                 .debounce(450)
                 .distinctUntilChanged { old, new ->
-                    old.map { it.id to it.title } == new.map { it.id to it.title }
+                    old.first.map { it.id to it.title } == new.first.map { it.id to it.title } &&
+                        old.second.map { it.id to it.query } == new.second.map { it.id to it.query }
                 }
-                .collectLatest { history ->
+                .collectLatest { (history, searches) ->
                     discoveryLoadJob?.cancel()
-                    discoveryLoadJob = launch { loadDiscovery(history) }
+                    discoveryLoadJob = launch { loadDiscovery(history, searches.map { it.query }) }
                 }
         }
+    }
+
+    fun refreshIfStale() {
+        if (System.currentTimeMillis() - lastDiscoveryRefreshAt >= 300000L) refresh()
     }
 
     fun refresh() {
@@ -366,7 +373,7 @@ class DiscoveryViewModel(
             feedLoadJob?.cancel()
             discoveryLoadJob?.cancel()
             feedLoadJob = launch { loadFeed(repo.observeSubscribedChannels().first()) }
-            discoveryLoadJob = launch { loadDiscovery(repo.observeRecentHistory(12).first()) }
+            discoveryLoadJob = launch { loadDiscovery(repo.observeRecentHistory(12).first(), repo.observeSearchHistory(12).first().map { it.query }) }
         }
     }
 
@@ -395,9 +402,10 @@ class DiscoveryViewModel(
         }
     }
 
-    private suspend fun loadDiscovery(history: List<VideoEntity>) {
+    private suspend fun loadDiscovery(history: List<VideoEntity>, searches: List<String>) {
+        lastDiscoveryRefreshAt = System.currentTimeMillis()
         val titles = history.mapNotNull { it.title.takeIf(String::isNotBlank) }
-        val queries = app.frame.video.domain.HomeRecommendationEngine.buildQueries(titles)
+        val queries = app.frame.video.domain.HomeRecommendationEngine.buildQueries(titles, searches)
         val personalQueries = queries.filterNot { it in setOf("popular videos", "trending videos") }
         val context = personalQueries.firstOrNull()
         _state.value = _state.value.copy(discoveryLoading = true, discoveryError = null)
@@ -419,9 +427,12 @@ class DiscoveryViewModel(
                 }.awaitAll()
             }
 
-            val videos = app.frame.video.domain.HomeRecommendationEngine.interleave(
+            val blended = app.frame.video.domain.HomeRecommendationEngine.interleave(
                 batches = responses.mapNotNull { (_, response) -> response?.items },
-                limit = 36
+                limit = 48
+            )
+            val videos = app.frame.video.domain.HomeRecommendationEngine.rank(
+                candidates = blended, recentTitles = titles, recentSearches = searches, limit = 36
             )
             val perQuery = responses.mapNotNull { (query, response) -> response?.let { query to it.items } }.toMap()
             val error = responses.mapNotNull { (_, response) -> response?.errorMessage }.firstOrNull()

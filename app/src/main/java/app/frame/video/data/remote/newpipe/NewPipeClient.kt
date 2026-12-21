@@ -12,6 +12,7 @@ import org.schabi.newpipe.extractor.comments.CommentsInfo
 import org.schabi.newpipe.extractor.comments.CommentsInfoItem
 import org.schabi.newpipe.extractor.linkhandler.SearchQueryHandler
 import org.schabi.newpipe.extractor.localization.Localization
+import org.schabi.newpipe.extractor.localization.ContentCountry
 import org.schabi.newpipe.extractor.search.SearchInfo
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.channel.ChannelInfo
@@ -28,12 +29,19 @@ internal data class ExtractedSearchPage(
 internal object NewPipeClient {
     private val lock = Any()
     @Volatile private var initialized = false
+    @Volatile private var contentCountryCode = "NP"
+
+    fun setContentCountry(countryCode: String) {
+        val normalized = countryCode.uppercase().takeIf { it.matches(Regex("[A-Z]{2}")) } ?: "NP"
+        contentCountryCode = normalized
+        if (initialized) NewPipe.setPreferredContentCountry(ContentCountry(normalized))
+    }
 
     private fun ensureInitialized() {
         if (initialized) return
         synchronized(lock) {
             if (!initialized) {
-                NewPipe.init(FrameNewPipeDownloader(), Localization("en", "US"))
+                NewPipe.init(FrameNewPipeDownloader(), Localization("en", "US"), ContentCountry(contentCountryCode))
                 initialized = true
             }
         }
