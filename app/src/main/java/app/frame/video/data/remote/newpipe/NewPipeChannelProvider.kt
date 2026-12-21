@@ -5,6 +5,7 @@ import app.frame.video.domain.provider.ChannelProfile
 import app.frame.video.domain.provider.ChannelProvider
 import app.frame.video.domain.provider.MetadataAvailability
 import app.frame.video.domain.provider.VideoMetadataResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
@@ -25,11 +26,19 @@ class NewPipeChannelProvider : ChannelProvider {
             verified = info.isVerified
         )
 
-        // Both tabs share the extracted channel profile; their blocking page
-        // requests run on NewPipeClient's IO dispatcher.
+        // Channel metadata remains useful if one content tab is unavailable.
+        suspend fun loadTab(block: suspend () -> List<StreamInfoItem>): List<StreamInfoItem> =
+            try {
+                block()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                emptyList()
+            }
+
         val (videos, shorts) = coroutineScope {
-            val videosTask = async { NewPipeClient.channelVideos(info) }
-            val shortsTask = async { NewPipeClient.channelShorts(info) }
+            val videosTask = async { loadTab { NewPipeClient.channelVideos(info) } }
+            val shortsTask = async { loadTab { NewPipeClient.channelShorts(info) } }
             videosTask.await() to shortsTask.await()
         }
 

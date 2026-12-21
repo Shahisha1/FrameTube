@@ -187,6 +187,7 @@ class SearchViewModel(
     private var searchJob: Job? = null
     private var suggestionJob: Job? = null
     private var requestGeneration: Int = 0
+    private var suggestionGeneration: Int = 0
 
     fun setQuery(q: String) {
         _query.value = q
@@ -198,17 +199,24 @@ class SearchViewModel(
             _onlineLoading.value = false
         }
         suggestionJob?.cancel()
+        val generation = ++suggestionGeneration
         _suggestions.value = emptyList()
         val term = q.trim()
         if (term.length >= 2 && term != _submittedQuery.value) {
             suggestionJob = viewModelScope.launch {
                 delay(280)
                 try {
-                    _suggestions.value = onlineProvider.suggestions(term)
+                    val results = onlineProvider.suggestions(term)
+                    if (suggestionGeneration == generation &&
+                        _query.value.trim() == term &&
+                        _submittedQuery.value != term
+                    ) {
+                        _suggestions.value = results
+                    }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
-                    _suggestions.value = emptyList()
+                    if (suggestionGeneration == generation) _suggestions.value = emptyList()
                 }
             }
         }
@@ -339,6 +347,9 @@ class DiscoveryViewModel(
 
     private var feedLoadJob: Job? = null
     private var discoveryLoadJob: Job? = null
+    private var shortsLoadJob: Job? = null
+    private var topicLoadJob: Job? = null
+    private var topicRequestGeneration = 0
     private var lastDiscoveryRefreshAt = 0L
 
     init {
@@ -363,9 +374,16 @@ class DiscoveryViewModel(
     }
 
     fun ensureShortsLoaded() {
-        if (_state.value.shortsVideos.isEmpty() && !_state.value.shortsLoading) {
-            viewModelScope.launch { loadFallbackShorts() }
-        }
+        // The subscriptions feed may still be extracting channel Shorts. Let that
+        // request finish before starting the generic fallback search.
+        if (feedLoadJob?.isActive == true || _state.value.loading) return
+        startFallbackShorts()
+    }
+
+    private fun startFallbackShorts() {
+        if (_state.value.shortsVideos.isNotEmpty() || shortsLoadJob?.isActive == true) return
+        _state.value = _state.value.copy(shortsLoading = true, shortsError = null)
+        shortsLoadJob = viewModelScope.launch { loadFallbackShorts() }
     }
 
     fun refreshIfStale() {
@@ -378,6 +396,7 @@ class DiscoveryViewModel(
             // single source of truth for subsequent database changes.
             feedLoadJob?.cancel()
             discoveryLoadJob?.cancel()
+            shortsLoadJob?.cancel()
             feedLoadJob = launch { loadFeed(repo.observeSubscribedChannels().first()) }
             discoveryLoadJob = launch { loadDiscovery(repo.observeRecentHistory(12).first(), repo.observeSearchHistory(12).first().map { it.query }) }
         }
@@ -386,24 +405,30 @@ class DiscoveryViewModel(
     /** Loads a topic chip's real search results on demand. */
     fun loadTopic(query: String) {
         val term = query.trim()
-        if (term.isEmpty() || _state.value.topicLoading == term) return
-        viewModelScope.launch {
-            _state.value = _state.value.copy(topicLoading = term, topicError = null)
+        if (term.isEmpty() || _state.value.topicLoading == term || term in _state.value.topicVideos) return
+        val generation = ++topicRequestGeneration
+        topicLoadJob?.cancel()
+        _state.value = _state.value.copy(topicLoading = term, topicError = null)
+        topicLoadJob = viewModelScope.launch {
             try {
                 val response = withTimeoutOrNull(12_000) { videoProvider.searchVideos(term) }
                 val items = response?.items.orEmpty()
-                _state.value = _state.value.copy(
-                    topicLoading = null,
-                    topicVideos = _state.value.topicVideos + (term to items),
-                    topicError = if (items.isEmpty()) response?.errorMessage ?: "No videos were returned for this topic." else null
-                )
+                if (topicRequestGeneration == generation) {
+                    _state.value = _state.value.copy(
+                        topicLoading = null,
+                        topicVideos = _state.value.topicVideos + (term to items),
+                        topicError = if (items.isEmpty()) response?.errorMessage ?: "No videos were returned for this topic." else null
+                    )
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                _state.value = _state.value.copy(
-                    topicLoading = null,
-                    topicError = "Could not load this topic. Check your connection and try again."
-                )
+                if (topicRequestGeneration == generation) {
+                    _state.value = _state.value.copy(
+                        topicLoading = null,
+                        topicError = "Could not load this topic. Check your connection and try again."
+                    )
+                }
             }
         }
     }
@@ -479,7 +504,7 @@ class DiscoveryViewModel(
                 error = null,
                 shortsLoading = true
             )
-            loadFallbackShorts()
+            startFallbackShorts()
             return
         }
         _state.value = _state.value.copy(loading = true, error = null)
@@ -511,7 +536,7 @@ class DiscoveryViewModel(
             shortsLoading = shorts.isEmpty(),
             shortsError = null
         )
-        if (shorts.isEmpty()) loadFallbackShorts()
+        if (shorts.isEmpty()) startFallbackShorts()
     }
 
     /**
@@ -773,17 +798,22 @@ class ChannelDetailViewModel(
     val state: StateFlow<ChannelPageUiState> = _state
     val subscribed: StateFlow<Boolean> = library.observeIsSubscribed(channelId)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+    private var loadJob: Job? = null
 
     init { load() }
 
     fun load() {
-        _state.value = ChannelPageUiState(loading = true)
-        viewModelScope.launch {
+        loadJob?.cancel()
+        _state.value = _state.value.copy(loading = true, error = null)
+        loadJob = viewModelScope.launch {
             try {
                 val saved = library.getChannel(channelId)
-                val url = saved?.channelUrl?.takeIf { it.isNotBlank() }
-                    ?: if (channelId.startsWith("https://") || channelId.startsWith("http://")) channelId
-                    else "https://www.youtube.com/channel/$channelId"
+                val url = saved?.channelUrl?.takeIf { it.isNotBlank() } ?: when {
+                    channelId.startsWith("https://", ignoreCase = true) ||
+                        channelId.startsWith("http://", ignoreCase = true) -> channelId
+                    channelId.startsWith("@") -> "https://www.youtube.com/$channelId"
+                    else -> "https://www.youtube.com/channel/$channelId"
+                }
                 val page = provider.getChannelPage(url)
                 val profile = page.profile
                 library.saveChannel(
@@ -799,7 +829,7 @@ class ChannelDetailViewModel(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                _state.value = ChannelPageUiState(
+                _state.value = _state.value.copy(
                     loading = false,
                     error = error.message?.takeIf { it.isNotBlank() }
                         ?: "Could not load this channel. Check your connection and try again."
@@ -815,8 +845,9 @@ class ChannelDetailViewModel(
                 library.setSubscribed(channelId, next)
                 val profileId = state.value.profile?.id
                 if (!profileId.isNullOrBlank() && profileId != channelId) library.setSubscribed(profileId, next)
-            }
-            catch (_: Exception) { /* Subscription state remains backed by Room. */ }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) { /* Subscription state remains backed by Room. */ }
         }
     }
 }

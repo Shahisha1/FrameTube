@@ -78,12 +78,12 @@ fun ChannelDetailScreen(
         }
         state.profile != null -> {
             val profile = state.profile!!
-            val tabs = remember(state.videos.isEmpty(), state.shorts.isEmpty()) {
-                buildList {
-                    add(ChannelTabItem("Home", ChannelTabKind.HOME))
-                    if (state.videos.isNotEmpty()) add(ChannelTabItem("Videos", ChannelTabKind.VIDEOS))
-                    if (state.shorts.isNotEmpty()) add(ChannelTabItem("Shorts", ChannelTabKind.SHORTS))
-                }
+            val tabs = remember {
+                listOf(
+                    ChannelTabItem("Home", ChannelTabKind.HOME),
+                    ChannelTabItem("Videos", ChannelTabKind.VIDEOS),
+                    ChannelTabItem("Shorts", ChannelTabKind.SHORTS)
+                )
             }
             var selectedTab by remember(profile.id) { mutableStateOf(0) }
             LaunchedEffect(tabs.size) {
@@ -189,6 +189,16 @@ fun ChannelDetailScreen(
                             Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp)
                         ) {
+                            if (state.videos.isEmpty()) {
+                                item {
+                                    Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
+                                        Text(
+                                            "No public videos are available for this channel.",
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
                             items(state.videos, key = { it.videoId }) { video ->
                                 HomeVideoItem(
                                     videoId = video.videoId,
@@ -298,6 +308,12 @@ private fun ChannelShortsTab(
     shorts: List<VideoMetadataResult>,
     onOpenVideo: (String) -> Unit
 ) {
+    if (shorts.isEmpty()) {
+        Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+            Text("No public Shorts are available for this channel.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        return
+    }
     LazyVerticalGrid(
         columns = GridCells.Fixed(2),
         modifier = Modifier.fillMaxSize(),
