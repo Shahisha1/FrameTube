@@ -29,20 +29,20 @@ jobs:
       value: ${{ steps.version.outputs.value }}
     steps:
       - name: Check out source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       # Compile and test the exact source before creating a release tag.
       # This prevents a broken build from leaving a tag that cannot produce an APK.
       - name: Set up Java 17 for release preflight
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Set up Gradle for release preflight
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Make Gradle wrapper executable
         run: chmod +x gradlew
@@ -102,18 +102,18 @@ jobs:
       contents: read
     steps:
       - name: Check out tagged source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ needs.prepare.outputs.tag }}
 
       - name: Set up Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Make Gradle wrapper executable
         run: chmod +x gradlew
@@ -186,7 +186,7 @@ jobs:
           echo "path=$ASSET" >> "$GITHUB_OUTPUT"
 
       - name: Upload release APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: FrameTube-${{ needs.prepare.outputs.tag }}
           path: ${{ steps.apk.outputs.path }}
@@ -201,7 +201,7 @@ jobs:
       contents: write
     steps:
       - name: Download built APK
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: FrameTube-${{ needs.prepare.outputs.tag }}
           path: release-assets
