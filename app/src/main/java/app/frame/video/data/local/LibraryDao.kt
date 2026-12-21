@@ -171,7 +171,7 @@ interface LibraryDao {
     @Query("SELECT positionSeconds FROM watch_history WHERE videoId = :videoId ORDER BY watchedAt DESC, id DESC LIMIT 1")
     suspend fun lastPositionSeconds(videoId: String): Long?
 
-    @Query("UPDATE videos SET title = :title, thumbnailUrl = COALESCE(thumbnailUrl, :thumbnailUrl), metadataUpdatedAt = :updatedAt WHERE id = :videoId AND title = id")
+    @Query("UPDATE videos SET title = CASE WHEN title = id THEN :title ELSE title END, thumbnailUrl = COALESCE(thumbnailUrl, :thumbnailUrl), metadataUpdatedAt = :updatedAt WHERE id = :videoId AND (title = id OR thumbnailUrl IS NULL)")
     suspend fun fillPlaceholderMetadata(videoId: String, title: String, thumbnailUrl: String?, updatedAt: Long)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)

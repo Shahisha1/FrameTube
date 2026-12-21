@@ -99,7 +99,7 @@ fun VideoRow(
     metadataLine: String? = null,
     trailingContent: (@Composable () -> Unit)? = null
 ) {
-    val title = video.title.takeIf { it != video.id } ?: "Video ${video.id}"
+    val title = video.title.takeIf { it.isNotBlank() && it != video.id } ?: "Untitled video"
     Row(
         Modifier.fillMaxWidth().clickable(onClickLabel = "Open video") { onOpen(video.id) }
             .padding(horizontal = 12.dp, vertical = 7.dp),

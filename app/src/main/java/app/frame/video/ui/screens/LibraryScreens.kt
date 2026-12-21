@@ -55,12 +55,15 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -77,6 +80,10 @@ import app.frame.video.ui.components.VideoThumbnail
 import app.frame.video.ui.viewmodel.LibraryViewModel
 import app.frame.video.ui.viewmodel.SearchViewModel
 import app.frame.video.domain.provider.VideoMetadataResult
+import app.frame.video.domain.provider.VideoProvider
+import app.frame.video.domain.LibraryRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
 
 @Composable
 fun ChannelsScreen(vm: LibraryViewModel, onImport: () -> Unit, onOpenChannel: (String) -> Unit) {
@@ -317,8 +324,37 @@ fun PlaylistDetailScreen(
 }
 
 @Composable
-fun HistoryScreen(vm: LibraryViewModel, onOpenVideo: (String) -> Unit, onImport: () -> Unit) {
+fun HistoryScreen(
+    vm: LibraryViewModel,
+    repository: LibraryRepository,
+    metadataProvider: VideoProvider,
+    onOpenVideo: (String) -> Unit,
+    onImport: () -> Unit
+) {
     val items = vm.history.collectAsLazyPagingItems()
+    val visibleHistory = items.itemSnapshotList.items
+    val attemptedMetadata = remember { mutableSetOf<String>() }
+    LaunchedEffect(visibleHistory) {
+        visibleHistory
+            .filter { (it.title == it.id || it.thumbnailUrl.isNullOrBlank()) && attemptedMetadata.add(it.id) }
+            .take(12)
+            .forEach { video ->
+                try {
+                    val metadata = withTimeoutOrNull(8_000) {
+                        metadataProvider.getVideoMetadata(video.id)
+                    }
+                    val title = metadata?.title?.takeIf { it.isNotBlank() && it != video.id }
+                    val thumbnail = metadata?.thumbnailUrl
+                    if (title != null || !thumbnail.isNullOrBlank()) {
+                        repository.ensureVideo(video.id, title, thumbnail)
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // A metadata lookup must never make local history unavailable.
+                }
+            }
+    }
     var showClear by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         LibraryHeading("History", "Watch history", "Videos you have watched on this device or imported.")
@@ -382,7 +418,8 @@ fun SearchScreen(
     vm: SearchViewModel,
     onOpenVideo: (String) -> Unit,
     onOpenChannel: (String) -> Unit,
-    onBack: () -> Unit = {}
+    onBack: () -> Unit = {},
+    focusSignal: Int = 0
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val query by vm.query.collectAsStateWithLifecycle()
@@ -396,6 +433,15 @@ fun SearchScreen(
     val recent by vm.recentSearches.collectAsStateWithLifecycle()
     val libraryItems = vm.results.collectAsLazyPagingItems()
     val searching = submittedQuery == query.trim() && submittedQuery.isNotBlank()
+    val focusRequester = remember { FocusRequester() }
+    val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+
+    LaunchedEffect(focusSignal) {
+        if (focusSignal > 0) {
+            focusRequester.requestFocus()
+            keyboardController?.show()
+        }
+    }
 
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -407,7 +453,7 @@ fun SearchScreen(
             TextField(
                 value = query,
                 onValueChange = vm::setQuery,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f).focusRequester(focusRequester),
                 singleLine = true,
                 placeholder = { Text("Search YouTube") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
