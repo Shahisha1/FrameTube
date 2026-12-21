@@ -93,7 +93,7 @@ class PlaybackCompletionPolicyTest {
         assertTrue(PlaybackCompletionPolicy.shouldAdvance(PlaybackQueueMode.AUTOPLAY, false, PlaybackRepeatMode.ALL))
         assertTrue(PlaybackCompletionPolicy.shouldAdvance(PlaybackQueueMode.USER, false, PlaybackRepeatMode.ALL))
         assertTrue(PlaybackCompletionPolicy.shouldAdvance(PlaybackQueueMode.SINGLE, false, PlaybackRepeatMode.ONE))
-        assertFalse(PlaybackCompletionPolicy.shouldAdvance(PlaybackQueueMode.SHORTS, false, PlaybackRepeatMode.ONE))
+        assertTrue(PlaybackCompletionPolicy.shouldAdvance(PlaybackQueueMode.SHORTS, false, PlaybackRepeatMode.ONE))
         assertFalse(PlaybackCompletionPolicy.shouldAdvance(PlaybackQueueMode.AUTOPLAY, false, PlaybackRepeatMode.OFF))
     }
 }
