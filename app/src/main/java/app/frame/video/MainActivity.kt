@@ -64,7 +64,7 @@ class MainActivity : ComponentActivity() {
         val container = (application as FrameApplication).container
         setContent {
             val saved by container.preferences.darkMode.collectAsStateWithLifecycle(initialValue = null)
-            val dynamicColor by container.preferences.dynamicColor.collectAsStateWithLifecycle(initialValue = false)
+            val dynamicColor by container.preferences.dynamicColor.collectAsStateWithLifecycle(initialValue = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
             val accentPalette by container.preferences.accentPalette.collectAsStateWithLifecycle(initialValue = "red")
             val dark = saved ?: true
             FrameTheme(darkTheme = dark, dynamicColor = dynamicColor, accentPalette = accentPalette) {

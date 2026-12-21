@@ -515,8 +515,10 @@ class DiscoveryViewModel(
     }
 
     /**
-     * Some channels do not expose a Shorts tab. In that case, use public
-     * search results only when NewPipe explicitly identifies them as Shorts.
+     * Some channels do not expose a Shorts tab. NewPipe's Shorts search filter
+     * is itself the signal here: search result metadata often omits the Shorts
+     * flag and duration, so applying a second metadata filter discarded valid
+     * results and left the pager empty.
      */
     private suspend fun loadFallbackShorts() {
         _state.value = _state.value.copy(shortsLoading = true, shortsError = null)
@@ -536,7 +538,7 @@ class DiscoveryViewModel(
                 }.awaitAll()
             }
             val filteredBatches = responses.map { response ->
-                response?.items.orEmpty().filter { it.isShortsCandidate() }
+                response?.items.orEmpty()
             }
             var shorts = app.frame.video.domain.HomeRecommendationEngine.interleave(
                 batches = filteredBatches,

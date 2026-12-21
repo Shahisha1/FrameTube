@@ -107,10 +107,6 @@ fun ShortsScreen(
         }
     }
 
-    LaunchedEffect(pagerState.currentPage) {
-        session.pause()
-    }
-
     LaunchedEffect(sessionState.currentVideoId, shorts) {
         val activeIndex = shorts.indexOfFirst { it.videoId == sessionState.currentVideoId }
         if (activeIndex >= 0 && activeIndex != pagerState.currentPage) {
@@ -240,6 +236,11 @@ private fun ShortsActivePage(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var showPlaylistPicker by remember(video.videoId) { mutableStateOf(false) }
+    DisposableEffect(video.videoId) {
+        onDispose {
+            if (session.state.value.currentVideoId == video.videoId) session.pause()
+        }
+    }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         when (val playback = state) {

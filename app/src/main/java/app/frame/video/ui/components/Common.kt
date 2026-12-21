@@ -90,7 +90,7 @@ fun VideoThumbnail(url: String?, modifier: Modifier = Modifier) {
     val request = androidx.compose.runtime.remember(url) {
         coil.request.ImageRequest.Builder(context)
             .data(url?.takeIf { it.isNotBlank() })
-            .crossfade(180)
+            .crossfade(100)
             .build()
     }
     val surface = MaterialTheme.colorScheme.surfaceVariant

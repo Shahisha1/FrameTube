@@ -105,7 +105,7 @@ fun SettingsScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("ember" to "Ember", "red" to "Red", "blue" to "Blue", "violet" to "Violet", "green" to "Green").forEach { (key, label) ->
+                listOf("red" to "Red", "blue" to "Blue", "violet" to "Violet", "green" to "Green").forEach { (key, label) ->
                     FilterChip(
                         selected = accentPalette == key,
                         onClick = { onSetAccentPalette(key) },
