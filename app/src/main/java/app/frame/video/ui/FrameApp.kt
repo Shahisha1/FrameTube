@@ -259,7 +259,16 @@ fun FrameApp(
                                     androidx.compose.foundation.layout.Column(
                                         Modifier.weight(1f).height(62.dp)
                                             .clickable {
-                                                if (item.route == Routes.HOME && selected) {
+                                                if (item.route == Routes.HOME) {
+                                                    if (!selected) {
+                                                        nav.navigate(Routes.HOME) {
+                                                            popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                                                            launchSingleTop = true
+                                                            // A deliberate Home tap should return to the top,
+                                                            // not restore an old feed scroll position.
+                                                            restoreState = false
+                                                        }
+                                                    }
                                                     homeScrollRequest += 1
                                                 } else {
                                                     nav.navigate(item.route) {
