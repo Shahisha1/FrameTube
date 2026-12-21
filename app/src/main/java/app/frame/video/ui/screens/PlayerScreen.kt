@@ -119,6 +119,7 @@ import app.frame.video.domain.PlaybackSpeed
 import app.frame.video.domain.parseChapters
 import app.frame.video.domain.playback.PlaybackQueueEntry
 import app.frame.video.domain.playback.PlaybackQueueMode
+import app.frame.video.domain.playback.PlaybackRepeatMode
 import app.frame.video.domain.provider.ChannelProfile
 import app.frame.video.domain.provider.ChannelProvider
 import app.frame.video.domain.provider.CommentProvider
@@ -633,6 +634,22 @@ fun PlayerScreen(
                     Modifier.fillMaxWidth().height(360.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(onClick = session::shuffleUpcomingQueue) { Text("Shuffle upcoming") }
+                        TextButton(onClick = session::cycleRepeatMode) {
+                            Text(
+                                when (sessionState.repeatMode) {
+                                    PlaybackRepeatMode.OFF -> "Repeat off"
+                                    PlaybackRepeatMode.ALL -> "Repeat queue"
+                                    PlaybackRepeatMode.ONE -> "Repeat one"
+                                }
+                            )
+                        }
+                    }
                     sessionState.queue.entries.forEachIndexed { index, entry ->
                         val current = index == sessionState.queue.currentIndex
                         Row(

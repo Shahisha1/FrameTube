@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.random.Random
 
 class PlaybackQueueTest {
     private fun item(id: String) = PlaybackQueueEntry(id, "Video $id")
@@ -42,6 +43,22 @@ class PlaybackQueueTest {
         assertEquals(listOf("a", "b", "c"), state.entries.map { it.videoId })
         assertEquals(PlaybackQueueMode.USER, state.mode)
         assertEquals("a", state.current?.videoId)
+    }
+
+    @Test
+    fun shuffleUpcomingKeepsPlayedItemsAndCurrentItemInPlace() {
+        val queue = PlaybackQueue()
+        queue.replace(
+            listOf(item("a"), item("b"), item("c"), item("d"), item("e")),
+            startIndex = 2,
+            mode = PlaybackQueueMode.USER
+        )
+
+        val shuffled = queue.shuffleUpcoming(Random(42))
+
+        assertEquals(listOf("a", "b", "c"), shuffled.entries.take(3).map { it.videoId })
+        assertEquals("c", shuffled.current?.videoId)
+        assertEquals(setOf("d", "e"), shuffled.entries.drop(3).map { it.videoId }.toSet())
     }
 
     @Test

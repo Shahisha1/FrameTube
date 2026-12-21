@@ -15,6 +15,7 @@ import app.frame.video.core.provider.ProviderManager
 import app.frame.video.domain.playback.PlaybackQueue
 import app.frame.video.domain.playback.PlaybackQueueEntry
 import app.frame.video.domain.playback.PlaybackQueueMode
+import app.frame.video.domain.playback.PlaybackRepeatMode
 import app.frame.video.domain.playback.PlaybackQueueSnapshot
 import app.frame.video.domain.playback.PlaybackCompletionPolicy
 import app.frame.video.domain.playback.PlaybackRecoveryPolicy
@@ -43,6 +44,7 @@ data class PlaybackSessionState(
     val durationMs: Long = 0L,
     val queue: PlaybackQueueSnapshot = PlaybackQueueSnapshot(),
     val sleepTimerRemainingMs: Long = 0L,
+    val repeatMode: PlaybackRepeatMode = PlaybackRepeatMode.OFF,
     val error: String? = null
 )
 
@@ -187,6 +189,20 @@ class PlaybackSession(
         if (queue.select(entry.videoId)) requestQueueEntry(entry)
     }
 
+    fun shuffleUpcomingQueue() {
+        queue.shuffleUpcoming()
+        publish()
+    }
+
+    fun cycleRepeatMode() {
+        val next = when (_state.value.repeatMode) {
+            PlaybackRepeatMode.OFF -> PlaybackRepeatMode.ALL
+            PlaybackRepeatMode.ALL -> PlaybackRepeatMode.ONE
+            PlaybackRepeatMode.ONE -> PlaybackRepeatMode.OFF
+        }
+        _state.value = _state.value.copy(repeatMode = next)
+    }
+
     fun setAutoplayEnabled(enabled: Boolean) {
         autoplayEnabled = enabled
     }
@@ -264,8 +280,27 @@ class PlaybackSession(
     }
 
     private fun advanceAfterCompletion() {
-        if (PlaybackCompletionPolicy.shouldAdvance(queue.snapshot().mode, autoplayEnabled)) {
-            playNext()
+        val snapshot = queue.snapshot()
+        if (snapshot.current != null && _state.value.repeatMode == PlaybackRepeatMode.ONE) {
+            player.seekTo(0L)
+            player.play()
+            publish()
+            return
+        }
+        if (!PlaybackCompletionPolicy.shouldAdvance(snapshot.mode, autoplayEnabled)) {
+            publish()
+            return
+        }
+        val next = queue.next()
+        if (next != null) {
+            requestQueueEntry(next)
+        } else if (_state.value.repeatMode == PlaybackRepeatMode.ALL &&
+            snapshot.mode == PlaybackQueueMode.USER &&
+            snapshot.entries.isNotEmpty()
+        ) {
+            val first = snapshot.entries.first()
+            queue.select(first.videoId)
+            requestQueueEntry(first)
         } else publish()
     }
 

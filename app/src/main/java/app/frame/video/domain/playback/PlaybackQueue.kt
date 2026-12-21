@@ -1,5 +1,9 @@
 package app.frame.video.domain.playback
 
+import kotlin.random.Random
+
+enum class PlaybackRepeatMode { OFF, ALL, ONE }
+
 enum class PlaybackQueueMode {
     SINGLE,
     USER,
@@ -64,6 +68,15 @@ class PlaybackQueue {
         entries = entries + items.filter { it.videoId.isNotBlank() && knownIds.add(it.videoId) }
         if (currentIndex < 0 && entries.isNotEmpty()) currentIndex = 0
         if (entries.size > 1 && mode == PlaybackQueueMode.SINGLE) mode = PlaybackQueueMode.USER
+        return snapshot()
+    }
+
+    /** Randomizes only items after the current item; playback history stays in place. */
+    fun shuffleUpcoming(random: Random = Random.Default): PlaybackQueueSnapshot {
+        if (currentIndex < 0 || currentIndex >= entries.lastIndex) return snapshot()
+        val playedAndCurrent = entries.take(currentIndex + 1)
+        val upcoming = entries.drop(currentIndex + 1).shuffled(random)
+        entries = playedAndCurrent + upcoming
         return snapshot()
     }
 
