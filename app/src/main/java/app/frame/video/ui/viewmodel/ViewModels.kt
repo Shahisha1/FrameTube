@@ -486,16 +486,38 @@ class DiscoveryViewModel(
     private suspend fun loadFallbackShorts() {
         _state.value = _state.value.copy(shortsLoading = true, shortsError = null)
         try {
-            val result = withTimeoutOrNull(15_000) { videoProvider.searchVideos("shorts") }
-            val shorts = result?.items.orEmpty()
-                .filter { it.isShortsCandidate() }
-                .distinctBy { it.videoId }
-                .take(40)
+            // A single generic "shorts" query can return sparse or inconsistent
+            // results. Blend a few focused searches, then keep only short-form
+            // candidates so the vertical feed has a useful starting queue.
+            val queries = listOf("shorts", "youtube shorts", "trending shorts")
+            val gate = Semaphore(3)
+            val responses = coroutineScope {
+                queries.map { query ->
+                    async {
+                        gate.withPermit {
+                            withTimeoutOrNull(15_000) { videoProvider.searchVideos(query) }
+                        }
+                    }
+                }.awaitAll()
+            }
+            val batches = responses.map { response ->
+                response?.items.orEmpty().filter { it.isShortsCandidate() }
+            }
+            val shorts = app.frame.video.domain.HomeRecommendationEngine.interleave(
+                batches = batches,
+                limit = 48
+            ).distinctBy { it.videoId }.take(40)
+            val error = responses.mapNotNull { it?.errorMessage }.firstOrNull()
+            val timedOut = responses.all { it == null }
             _state.value = _state.value.copy(
                 shortsLoading = false,
                 shortsVideos = shorts,
                 shortsError = if (shorts.isEmpty()) {
-                    result?.errorMessage ?: "No videos were identified as Shorts. Try again later."
+                    error ?: if (timedOut) {
+                        "Shorts search timed out. Check your connection and try again."
+                    } else {
+                        "No videos were identified as Shorts. Try refreshing later."
+                    }
                 } else null
             )
         } catch (cancelled: CancellationException) {
