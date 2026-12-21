@@ -2,6 +2,8 @@ package app.frame.video.ui.screens
 
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.pm.ActivityInfo
+import android.widget.Toast
 import android.media.AudioManager
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -27,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Forward10
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PictureInPictureAlt
@@ -81,6 +84,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -94,6 +99,7 @@ import app.frame.video.core.datastore.FramePreferences
 import app.frame.video.core.provider.PlaybackResolution
 import app.frame.video.core.player.PlaybackSession
 import app.frame.video.data.local.ChannelEntity
+import app.frame.video.data.download.DownloadStore
 import app.frame.video.data.sponsorblock.SponsorBlockClient
 import app.frame.video.data.sponsorblock.SponsorSegment
 import app.frame.video.domain.LibraryRepository
@@ -114,7 +120,6 @@ import app.frame.video.ui.components.CommentsSheet
 import app.frame.video.ui.components.CommentsSummary
 import app.frame.video.ui.components.RelatedVideoRow
 import app.frame.video.ui.components.WatchHeader
-import app.frame.video.ui.components.openOnYouTube
 import app.frame.video.ui.viewmodel.PlayerUiState
 import app.frame.video.ui.viewmodel.PlayerViewModel
 import coil.compose.AsyncImage
@@ -135,6 +140,7 @@ fun PlayerScreen(
     onOpenSettings: () -> Unit,
     onQueueItemChanged: (String) -> Unit,
     library: LibraryRepository,
+    downloadStore: DownloadStore,
     metadataProvider: VideoProvider,
     channelProvider: ChannelProvider,
     onOpenChannel: (String) -> Unit,
@@ -174,6 +180,7 @@ fun PlayerScreen(
     val videoTitle = (if (deArrowEnabled) communityTitle else null)?.takeIf { it.isNotBlank() }
         ?: metadata?.title?.takeIf { it.isNotBlank() }
         ?: "Video"
+    val currentStreamUrl = (state as? PlayerUiState.Ready)?.source?.uri
     val metadataLine = metadata?.let { info ->
         listOfNotNull(
             info.viewCount?.takeIf { it >= 0L }?.let { "${compactVideoCount(it)} views" },
@@ -509,6 +516,34 @@ fun PlayerScreen(
                     color = MaterialTheme.colorScheme.surfaceVariant,
                     border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
                 ) {
+                    TextButton(
+                        enabled = currentStreamUrl != null,
+                        onClick = {
+                            scope.launch {
+                                try {
+                                    withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                        downloadStore.enqueue(currentStreamUrl.orEmpty(), videoTitle)
+                                    }
+                                    Toast.makeText(context, "Download started", Toast.LENGTH_SHORT).show()
+                                } catch (error: Exception) {
+                                    Toast.makeText(
+                                        context,
+                                        error.message ?: "This stream is not available for direct download.",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }
+                            }
+                        }
+                    ) {
+                        Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Text("Download", modifier = Modifier.padding(start = 4.dp))
+                    }
+                }
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
                     TextButton(onClick = onOpenSettings) {
                         Icon(Icons.Default.Settings, contentDescription = null, modifier = Modifier.size(20.dp))
                         Text("More", modifier = Modifier.padding(start = 4.dp))
@@ -563,11 +598,6 @@ fun PlayerScreen(
                         RelatedVideoRow(video = video, onClick = { onOpenRelated(video.videoId) })
                     }
                 }
-            }
-
-            OutlinedButton(onClick = { openOnYouTube(context, videoId) }, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Default.OpenInNew, contentDescription = null)
-                Text("Open on YouTube", modifier = Modifier.padding(start = 6.dp))
             }
         }
     }
