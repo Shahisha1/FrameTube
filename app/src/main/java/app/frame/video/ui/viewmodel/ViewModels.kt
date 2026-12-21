@@ -827,7 +827,13 @@ class ChannelDetailViewModel(
                         importedAt = saved?.importedAt
                     )
                 )
-                _state.value = ChannelPageUiState(profile = profile, videos = page.videos, shorts = page.shorts)
+                _state.value = ChannelPageUiState(
+                    loading = false,
+                    profile = profile,
+                    videos = page.videos,
+                    shorts = page.shorts,
+                    error = null
+                )
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
