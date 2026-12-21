@@ -123,11 +123,14 @@ class SubscriptionNotificationWorker(context: Context, params: WorkerParameters)
             applicationContext, 0, launchIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val inboxStyle = NotificationCompat.InboxStyle()
+        inboxStyle.setSummaryText(summary)
+        lines.forEach { inboxStyle.addLine(it) }
         val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("New subscription uploads")
             .setContentText(summary)
-            .setStyle(NotificationCompat.InboxStyle().setSummaryText(summary).apply { lines.forEach { addLine(it) } })
+            .setStyle(inboxStyle)
             .setNumber(uploads.size)
             .setContentIntent(pendingIntent)
             .setOnlyAlertOnce(true)
