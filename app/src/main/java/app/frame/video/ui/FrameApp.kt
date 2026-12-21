@@ -477,6 +477,7 @@ fun FrameApp(
                             }
                         },
                         library = container.library,
+                        downloadStore = container.downloads,
                         metadataProvider = container.providerManager.metadataProvider("newpipe")!!,
                         channelProvider = container.channelProvider,
                         onOpenChannel = { channelId -> nav.navigate(Routes.channel(channelId)) },
