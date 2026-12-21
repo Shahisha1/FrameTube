@@ -132,4 +132,14 @@ object PlaybackCompletionPolicy {
         PlaybackQueueMode.AUTOPLAY -> autoplayEnabled
         PlaybackQueueMode.SINGLE -> false
     }
+
+    fun shouldAdvance(
+        mode: PlaybackQueueMode,
+        autoplayEnabled: Boolean,
+        repeatMode: PlaybackRepeatMode
+    ): Boolean = when {
+        repeatMode == PlaybackRepeatMode.ONE && mode != PlaybackQueueMode.SHORTS -> true
+        repeatMode == PlaybackRepeatMode.ALL && mode in setOf(PlaybackQueueMode.USER, PlaybackQueueMode.AUTOPLAY) -> true
+        else -> shouldAdvance(mode, autoplayEnabled)
+    }
 }

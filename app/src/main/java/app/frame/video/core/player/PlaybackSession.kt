@@ -281,13 +281,16 @@ class PlaybackSession(
 
     private fun advanceAfterCompletion() {
         val snapshot = queue.snapshot()
-        if (snapshot.current != null && _state.value.repeatMode == PlaybackRepeatMode.ONE) {
+        if (snapshot.current != null &&
+            snapshot.mode != PlaybackQueueMode.SHORTS &&
+            _state.value.repeatMode == PlaybackRepeatMode.ONE
+        ) {
             player.seekTo(0L)
             player.play()
             publish()
             return
         }
-        if (!PlaybackCompletionPolicy.shouldAdvance(snapshot.mode, autoplayEnabled)) {
+        if (!PlaybackCompletionPolicy.shouldAdvance(snapshot.mode, autoplayEnabled, _state.value.repeatMode)) {
             publish()
             return
         }
@@ -295,7 +298,7 @@ class PlaybackSession(
         if (next != null) {
             requestQueueEntry(next)
         } else if (_state.value.repeatMode == PlaybackRepeatMode.ALL &&
-            snapshot.mode == PlaybackQueueMode.USER &&
+            snapshot.mode in setOf(PlaybackQueueMode.USER, PlaybackQueueMode.AUTOPLAY) &&
             snapshot.entries.isNotEmpty()
         ) {
             val first = snapshot.entries.first()
