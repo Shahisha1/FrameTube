@@ -1,6 +1,12 @@
 package app.frame.video.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -75,6 +81,8 @@ fun SettingsScreen(
     onSetFeedQuality: (Boolean, String, Int) -> Unit,
     autoplayEnabled: Boolean,
     onSetAutoplayEnabled: (Boolean) -> Unit,
+    subscriptionNotificationsEnabled: Boolean,
+    onSetSubscriptionNotificationsEnabled: (Boolean) -> Unit,
     onImport: () -> Unit,
     onDeleteData: () -> Unit
 ) {
@@ -85,6 +93,20 @@ fun SettingsScreen(
     var showDelete by remember { mutableStateOf(false) }
     val urlValid = PipedApi.normalizeInstanceUrl(urlText) != null
     val supportsDynamicColor = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val context = LocalContext.current
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) onSetSubscriptionNotificationsEnabled(true)
+    }
+    fun updateSubscriptionNotifications(enabled: Boolean) {
+        if (!enabled) onSetSubscriptionNotificationsEnabled(false)
+        else if (
+            Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        else onSetSubscriptionNotificationsEnabled(true)
+    }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
@@ -180,6 +202,20 @@ fun SettingsScreen(
             )
             Text("When enabled, FrameTube sends the current video ID to returnyoutubedislikeapi.com. No account or library data is sent.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("Community data may be missing or inaccurate; playback is never blocked when these services are unavailable.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+
+        SettingsSection("Subscriptions", "Optional background checks for new channel uploads", Icons.Default.VideoLibrary) {
+            SettingSwitch(
+                "New upload notifications",
+                "Check subscribed channels about every 12 hours. The first check quietly saves a baseline; only later uploads trigger alerts.",
+                subscriptionNotificationsEnabled,
+                onCheckedChange = ::updateSubscriptionNotifications
+            )
+            Text(
+                "Uses public channel feeds through NewPipe. No account login or push service is involved. Android may delay checks to save battery.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
 
         SettingsSection("Feed preferences", "Control recommendations and repeated uploads", Icons.Default.Search) {

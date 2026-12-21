@@ -13,6 +13,13 @@ import org.schabi.newpipe.extractor.stream.StreamInfoItem
 class NewPipeChannelProvider : ChannelProvider {
     override val providerId: String = "newpipe"
 
+    suspend fun getLatestVideos(url: String): List<VideoMetadataResult> {
+        val info = NewPipeClient.channel(url)
+        return NewPipeClient.channelVideos(info)
+            .mapNotNull { it.toVideo(info.id, forceShort = false) }
+            .distinctBy { it.videoId }
+    }
+
     override suspend fun getChannelPage(url: String): ChannelPageData {
         val info = NewPipeClient.channel(url)
         val profile = ChannelProfile(
