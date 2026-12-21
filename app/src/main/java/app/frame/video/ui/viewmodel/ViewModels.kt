@@ -362,6 +362,12 @@ class DiscoveryViewModel(
         }
     }
 
+    fun ensureShortsLoaded() {
+        if (_state.value.shortsVideos.isEmpty() && !_state.value.shortsLoading) {
+            viewModelScope.launch { loadFallbackShorts() }
+        }
+    }
+
     fun refreshIfStale() {
         if (System.currentTimeMillis() - lastDiscoveryRefreshAt >= 300000L) refresh()
     }
@@ -518,24 +524,44 @@ class DiscoveryViewModel(
             // A single generic "shorts" query can return sparse or inconsistent
             // results. Blend a few focused searches, then keep only short-form
             // candidates so the vertical feed has a useful starting queue.
-            val queries = listOf("shorts", "youtube shorts", "trending shorts")
+            val queries = listOf("shorts", "youtube shorts", "trending shorts", "viral shorts")
             val gate = Semaphore(3)
             val responses = coroutineScope {
                 queries.map { query ->
                     async {
                         gate.withPermit {
-                            withTimeoutOrNull(15_000) { videoProvider.searchVideos(query) }
+                            withTimeoutOrNull(15_000) { videoProvider.searchVideos(query, contentFilter = "shorts") }
                         }
                     }
                 }.awaitAll()
             }
-            val batches = responses.map { response ->
+            val filteredBatches = responses.map { response ->
                 response?.items.orEmpty().filter { it.isShortsCandidate() }
             }
-            val shorts = app.frame.video.domain.HomeRecommendationEngine.interleave(
-                batches = batches,
+            var shorts = app.frame.video.domain.HomeRecommendationEngine.interleave(
+                batches = filteredBatches,
                 limit = 48
             ).distinctBy { it.videoId }.take(40)
+
+            // Some extractor versions do not support the Shorts search filter.
+            // Retry without it, then retain only explicitly flagged or short-duration items.
+            if (shorts.isEmpty()) {
+                val broadResponses = coroutineScope {
+                    queries.take(3).map { query ->
+                        async {
+                            gate.withPermit {
+                                withTimeoutOrNull(12_000) { videoProvider.searchVideos(query) }
+                            }
+                        }
+                    }.awaitAll()
+                }
+                shorts = app.frame.video.domain.HomeRecommendationEngine.interleave(
+                    batches = broadResponses.map { response ->
+                        response?.items.orEmpty().filter { it.isShortsCandidate() }
+                    },
+                    limit = 48
+                ).distinctBy { it.videoId }.take(40)
+            }
             val error = responses.mapNotNull { it?.errorMessage }.firstOrNull()
             val timedOut = responses.all { it == null }
             _state.value = _state.value.copy(
