@@ -2,7 +2,7 @@ name: Android CI
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, phase-2/playback-experience]
   push:
     branches: [main]
   workflow_dispatch:
