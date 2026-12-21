@@ -49,6 +49,9 @@ internal object NewPipeClient {
         val service = ServiceList.YouTube
         val extractor = if (contentFilter.isNullOrBlank()) service.getSearchExtractor(query)
             else service.getSearchExtractor(query, listOf(contentFilter), "")
+        // SearchInfo.getInfo(extractor) reads data that only fetchPage() loads; without
+        // this call every search comes back empty.
+        extractor.fetchPage()
         val info = SearchInfo.getInfo(extractor)
         ExtractedSearchPage(info.relatedItems.orEmpty(), info.nextPage, extractor.linkHandler)
     }

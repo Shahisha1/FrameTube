@@ -1,5 +1,6 @@
 package app.frame.video.core.provider.newpipe
 
+import android.util.Log
 import app.frame.video.data.remote.newpipe.NewPipeClient
 
 import app.frame.video.core.provider.PlaybackProvider
@@ -26,6 +27,7 @@ class NewPipePlaybackProvider : PlaybackProvider {
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
+            Log.w(TAG, "NewPipe could not extract $videoId", error)
             PlaybackResolution.Failed(classify(error), safeMessage(error))
         }
     }
@@ -52,6 +54,12 @@ class NewPipePlaybackProvider : PlaybackProvider {
             )
         }
 
+        Log.w(
+            TAG,
+            "No playable stream for ${info.id}: dash=${!info.getDashMpdUrl().isNullOrBlank()} " +
+                "hls=${!info.getHlsUrl().isNullOrBlank()} videoStreams=${info.getVideoStreams().size} " +
+                "videoOnly=${info.getVideoStreams().count { it.isVideoOnly() }}"
+        )
         return PlaybackResolution.Failed(
             PlaybackState.UNSUPPORTED,
             "YouTube did not provide a stream Frame can play. Try again later."
@@ -82,6 +90,7 @@ class NewPipePlaybackProvider : PlaybackProvider {
     }
 
     private companion object {
+        const val TAG = "FrameTube"
         val VIDEO_ID = Regex("[A-Za-z0-9_-]{11}")
     }
 }

@@ -27,6 +27,7 @@ import app.frame.video.domain.ContinueItem
 import app.frame.video.domain.LibraryCounts
 import app.frame.video.domain.LibraryRepository
 import app.frame.video.domain.PlaybackProgress
+import app.frame.video.domain.isShortsCandidate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
@@ -487,7 +488,7 @@ class DiscoveryViewModel(
         try {
             val result = withTimeoutOrNull(15_000) { videoProvider.searchVideos("shorts") }
             val shorts = result?.items.orEmpty()
-                .filter { it.isShortFormContent }
+                .filter { it.isShortsCandidate() }
                 .distinctBy { it.videoId }
                 .take(40)
             _state.value = _state.value.copy(
