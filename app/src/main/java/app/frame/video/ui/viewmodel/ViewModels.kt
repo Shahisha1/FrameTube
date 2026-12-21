@@ -336,19 +336,37 @@ class DiscoveryViewModel(
     private val _state = MutableStateFlow(SubscriptionFeedUiState())
     val state: StateFlow<SubscriptionFeedUiState> = _state
 
+    private var feedLoadJob: Job? = null
+    private var discoveryLoadJob: Job? = null
+
     init {
         viewModelScope.launch {
-            repo.observeSubscribedChannels().collectLatest { channels -> loadFeed(channels) }
+            repo.observeSubscribedChannels().collectLatest { channels ->
+                feedLoadJob?.cancel()
+                feedLoadJob = launch { loadFeed(channels) }
+            }
         }
         viewModelScope.launch {
-            repo.observeRecentHistory(12).collectLatest { history -> loadDiscovery(history) }
+            repo.observeRecentHistory(12)
+                .debounce(450)
+                .distinctUntilChanged { old, new ->
+                    old.map { it.id to it.title } == new.map { it.id to it.title }
+                }
+                .collectLatest { history ->
+                    discoveryLoadJob?.cancel()
+                    discoveryLoadJob = launch { loadDiscovery(history) }
+                }
         }
     }
 
     fun refresh() {
         viewModelScope.launch {
-            loadFeed(repo.observeSubscribedChannels().first())
-            loadDiscovery(repo.observeRecentHistory(12).first())
+            // Cancel in-flight work, then reload once. The observers remain the
+            // single source of truth for subsequent database changes.
+            feedLoadJob?.cancel()
+            discoveryLoadJob?.cancel()
+            feedLoadJob = launch { loadFeed(repo.observeSubscribedChannels().first()) }
+            discoveryLoadJob = launch { loadDiscovery(repo.observeRecentHistory(12).first()) }
         }
     }
 
