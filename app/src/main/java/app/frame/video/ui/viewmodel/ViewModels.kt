@@ -438,8 +438,13 @@ class DiscoveryViewModel(
     private suspend fun loadDiscovery(history: List<VideoEntity>, searches: List<String>) {
         lastDiscoveryRefreshAt = System.currentTimeMillis()
         val titles = history.mapNotNull { it.title.takeIf(String::isNotBlank) }
-        val queries = app.frame.video.domain.HomeRecommendationEngine.buildQueries(titles, searches)
-        val personalQueries = queries.filterNot { it in setOf("popular videos", "trending videos") }
+        // Keep inferred viewing interests on-device. The network only receives
+        // generic discovery requests; local history and searches rank the returned
+        // candidate pool without uploading a taste profile.
+        val personalQueries = app.frame.video.domain.HomeRecommendationEngine
+            .buildQueries(titles, searches)
+            .filterNot { it in app.frame.video.domain.HomeRecommendationEngine.candidateQueries() }
+        val queries = app.frame.video.domain.HomeRecommendationEngine.candidateQueries()
         val context = personalQueries.firstOrNull()
         _state.value = _state.value.copy(discoveryLoading = true, discoveryError = null)
 
