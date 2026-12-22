@@ -575,7 +575,6 @@ fun PlayerScreen(
                         VideoMenuEntries(videoId, videoTitle, metadata?.thumbnailUrl, { showMoreMenu = false }) { showPlaylistPicker = true }
                         FrameMenuItem("Settings", Icons.Default.Settings) { showMoreMenu = false; onOpenSettings() }
                     }
-                    }
                 }
             }
 
