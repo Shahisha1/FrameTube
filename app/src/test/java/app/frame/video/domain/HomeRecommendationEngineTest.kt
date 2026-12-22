@@ -79,4 +79,18 @@ class HomeRecommendationEngineTest {
             ).map { it.videoId }
         )
     }
+
+    @Test
+    fun remoteCandidatePoolUsesOnlyGenericQueries() {
+        val inferredInterests = HomeRecommendationEngine.buildQueries(
+            listOf("Kotlin Compose Android tutorials"),
+            recentSearches = listOf("mechanical keyboard switches")
+        ).filterNot { it in HomeRecommendationEngine.candidateQueries() }
+
+        assertEquals(listOf("popular videos", "trending videos"), HomeRecommendationEngine.candidateQueries())
+        assertTrue(inferredInterests.any { it.contains("kotlin compose") })
+        assertTrue(inferredInterests.any { it.contains("mechanical keyboard") })
+        assertTrue(inferredInterests.none { it in HomeRecommendationEngine.candidateQueries() })
+    }
+
 }

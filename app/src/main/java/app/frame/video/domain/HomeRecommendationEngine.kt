@@ -9,7 +9,11 @@ object HomeRecommendationEngine {
     private val ignoredWords = setOf("a","an","and","are","as","at","be","been","but","by","for","from","how","i","in","into","is","it","its","my","of","on","or","our","the","their","this","to","was","we","what","when","with","you","your","me","vs","video","videos","watch","watching","official","full","episode","part","shorts","short","new","best","top","trailer","review","reaction","explained")
     private val shortTerms = setOf("pc","ai","vr","tv","ui","ux","os","gpu","cpu","rpg","fps","api","sql","mac","ios")
     private val numeric = Regex("^[0-9]+$")
+    // Only generic requests build the remote candidate pool. User-specific interests
+    // are derived and applied locally by rank().
     private val fallback = listOf("popular videos", "trending videos")
+
+    fun candidateQueries(): List<String> = fallback
 
     fun buildQueries(recentTitles: List<String>, recentSearches: List<String> = emptyList(), maxPersonalizedQueries: Int = 3): List<String> {
         val scores = linkedMapOf<String, Double>()

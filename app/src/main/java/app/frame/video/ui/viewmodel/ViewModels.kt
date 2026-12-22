@@ -65,6 +65,8 @@ class LibraryViewModel(private val repo: LibraryRepository) : ViewModel() {
     val history = repo.pagedHistory().cachedIn(viewModelScope)
     val liked = repo.pagedLiked().cachedIn(viewModelScope)
     val channels = repo.pagedChannels().cachedIn(viewModelScope)
+    val subscribedChannels: StateFlow<List<ChannelEntity>> =
+        repo.observeSubscribedChannels().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val playlists = repo.pagedPlaylists().cachedIn(viewModelScope)
     val counts: StateFlow<LibraryCounts> =
         repo.observeCounts().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryCounts())
@@ -436,8 +438,13 @@ class DiscoveryViewModel(
     private suspend fun loadDiscovery(history: List<VideoEntity>, searches: List<String>) {
         lastDiscoveryRefreshAt = System.currentTimeMillis()
         val titles = history.mapNotNull { it.title.takeIf(String::isNotBlank) }
-        val queries = app.frame.video.domain.HomeRecommendationEngine.buildQueries(titles, searches)
-        val personalQueries = queries.filterNot { it in setOf("popular videos", "trending videos") }
+        // Keep inferred viewing interests on-device. The network only receives
+        // generic discovery requests; local history and searches rank the returned
+        // candidate pool without uploading a taste profile.
+        val personalQueries = app.frame.video.domain.HomeRecommendationEngine
+            .buildQueries(titles, searches)
+            .filterNot { it in app.frame.video.domain.HomeRecommendationEngine.candidateQueries() }
+        val queries = app.frame.video.domain.HomeRecommendationEngine.candidateQueries()
         val context = personalQueries.firstOrNull()
         _state.value = _state.value.copy(discoveryLoading = true, discoveryError = null)
 
@@ -510,7 +517,7 @@ class DiscoveryViewModel(
         _state.value = _state.value.copy(loading = true, error = null)
         val gate = Semaphore(3)
         val pages = coroutineScope {
-            channels.take(12).map { channel ->
+            channels.map { channel ->
                 async {
                     gate.withPermit {
                         val url = channel.channelUrl?.takeIf { it.isNotBlank() }
@@ -825,7 +832,13 @@ class ChannelDetailViewModel(
                         importedAt = saved?.importedAt
                     )
                 )
-                _state.value = ChannelPageUiState(profile = profile, videos = page.videos, shorts = page.shorts)
+                _state.value = ChannelPageUiState(
+                    loading = false,
+                    profile = profile,
+                    videos = page.videos,
+                    shorts = page.shorts,
+                    error = null
+                )
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
