@@ -15,6 +15,22 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.key
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.scale
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
@@ -280,17 +296,29 @@ fun FrameApp(
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    if (showMiniPlayer && miniEntry != null) {
-                        MiniPlayer(
-                            title = miniEntry.title.ifBlank { sessionState.currentTitle ?: "Now playing" },
-                            thumbnailUrl = miniEntry.thumbnailUrl,
-                            isPlaying = sessionState.isPlaying,
-                            positionMs = sessionState.positionMs,
-                            durationMs = sessionState.durationMs,
-                            onTogglePlay = { container.playbackSession.togglePlayback() },
-                            onClose = { container.playbackSession.clearQueue() },
-                            onOpen = { openVideo(miniEntry.videoId) }
-                        )
+                    var lastMiniEntry by remember { mutableStateOf(miniEntry) }
+                    if (miniEntry != null) lastMiniEntry = miniEntry
+                    AnimatedVisibility(
+                        visible = showMiniPlayer,
+                        enter = slideInVertically(spring(stiffness = Spring.StiffnessMediumLow)) { it } + fadeIn(tween(120)),
+                        exit = fadeOut(tween(90))
+                    ) {
+                        lastMiniEntry?.let { entry ->
+                            key(entry.videoId) {
+                                MiniPlayer(
+                                    player = container.playbackSession.player,
+                                    title = entry.title.ifBlank { sessionState.currentTitle ?: "Now playing" },
+                                    isPlaying = sessionState.isPlaying,
+                                    positionMs = sessionState.positionMs,
+                                    durationMs = sessionState.durationMs,
+                                    hasNext = sessionState.queue.hasNext,
+                                    onTogglePlay = { container.playbackSession.togglePlayback() },
+                                    onNext = { container.playbackSession.playNext() },
+                                    onClose = { container.playbackSession.clearQueue() },
+                                    onOpen = { openVideo(entry.videoId) }
+                                )
+                            }
+                        }
                     }
                     if (showNavigation) Box(Modifier.fillMaxWidth().height(80.dp)) {
                         Surface(
@@ -300,19 +328,35 @@ fun FrameApp(
                             contentColor = MaterialTheme.colorScheme.onSurface,
                             shadowElevation = 6.dp
                         ) {
+                            BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 5.dp)) {
+                            val slot = maxWidth / items.size
+                            val selectedIndex = items.indexOfFirst { item -> destination?.hierarchy?.any { it.route == item.route } == true }
+                            var pillIndex by remember { mutableStateOf(0) }
+                            if (selectedIndex >= 0 && items[selectedIndex].route != Routes.SEARCH) pillIndex = selectedIndex
+                            val pillOffset by animateDpAsState(
+                                targetValue = slot * pillIndex,
+                                animationSpec = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMediumLow),
+                                label = "navPill"
+                            )
+                            val pillAlpha by animateFloatAsState(
+                                targetValue = if (selectedIndex >= 0 && selectedIndex == pillIndex) 1f else 0f,
+                                animationSpec = tween(120),
+                                label = "navPillAlpha"
+                            )
+                            Box(
+                                Modifier.align(Alignment.CenterStart).offset(x = pillOffset).width(slot).height(52.dp)
+                                    .alpha(pillAlpha)
+                                    .clip(RoundedCornerShape(26.dp))
+                                    .background(MaterialTheme.colorScheme.primaryContainer)
+                            )
                             Row(
-                                Modifier.fillMaxWidth().padding(horizontal = 5.dp),
+                                Modifier.fillMaxSize(),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 items.forEach { item ->
                                     // Search keeps its label here; its icon is the raised button above.
                                     val isSearch = item.route == Routes.SEARCH
                                     val selected = destination?.hierarchy?.any { it.route == item.route } == true
-                                    val indicator by animateColorAsState(
-                                        targetValue = if (selected && !isSearch) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-                                        animationSpec = tween(140),
-                                        label = "navIndicator"
-                                    )
                                     val contentColor by animateColorAsState(
                                         targetValue = when {
                                             selected && isSearch -> MaterialTheme.colorScheme.primary
@@ -325,7 +369,6 @@ fun FrameApp(
                                     Column(
                                         Modifier.weight(1f).height(52.dp)
                                             .clip(RoundedCornerShape(26.dp))
-                                            .background(indicator)
                                             .clickable(role = Role.Tab) {
                                                 when (item.route) {
                                                     Routes.HOME -> {
@@ -353,11 +396,16 @@ fun FrameApp(
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = if (isSearch) Arrangement.Bottom else Arrangement.Center
                                     ) {
+                                        val iconScale by animateFloatAsState(
+                                            targetValue = if (selected) 1.12f else 1f,
+                                            animationSpec = spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium),
+                                            label = "navIcon"
+                                        )
                                         if (!isSearch) Icon(
                                             item.icon,
                                             contentDescription = item.label,
                                             tint = contentColor,
-                                            modifier = Modifier.size(22.dp)
+                                            modifier = Modifier.size(22.dp).scale(iconScale)
                                         )
                                         Text(
                                             item.label,
@@ -367,6 +415,7 @@ fun FrameApp(
                                         )
                                     }
                                 }
+                            }
                             }
                         }
                         Box(
@@ -392,7 +441,15 @@ fun FrameApp(
         }
     ) { padding ->
         Row(Modifier.fillMaxSize().padding(padding)) {
-            NavHost(navController = nav, startDestination = Routes.HOME, modifier = Modifier.weight(1f)) {
+            NavHost(
+                navController = nav,
+                startDestination = Routes.HOME,
+                modifier = Modifier.weight(1f),
+                enterTransition = { fadeIn(tween(160, delayMillis = 30)) + scaleIn(tween(160, delayMillis = 30), initialScale = 0.97f) },
+                exitTransition = { fadeOut(tween(70)) },
+                popEnterTransition = { fadeIn(tween(140)) },
+                popExitTransition = { fadeOut(tween(90)) }
+            ) {
                 composable(Routes.HOME) {
                     HomeScreen(
                         library, discovery,
@@ -549,7 +606,11 @@ fun FrameApp(
                     val id = entry.arguments?.getString("videoId").orEmpty()
                     DetailsScreen(id, container.library, container.providerManager.metadataProvider("newpipe")!!, onPlay = { nav.navigate(Routes.player(id)) })
                 }
-                composable(Routes.PLAYER) { entry ->
+                composable(
+                    Routes.PLAYER,
+                    enterTransition = { slideInVertically(tween(220)) { it / 5 } + fadeIn(tween(160)) },
+                    popExitTransition = { slideOutVertically(tween(180)) { it / 5 } + fadeOut(tween(140)) }
+                ) { entry ->
                     val id = entry.arguments?.getString("videoId").orEmpty()
                     val vm: PlayerViewModel = viewModel(key = "player-$id", factory = viewModelFactory { initializer { PlayerViewModel(id, container.providerManager, container.library, container.communityMetadata) } })
                     PlayerScreen(

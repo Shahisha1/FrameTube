@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -1032,7 +1033,8 @@ private fun ExoSurface(
             enter = fadeIn(animationSpec = tween(140)),
             exit = fadeOut(animationSpec = tween(110))
         ) {
-            Box(Modifier.fillMaxSize()) {
+            // Keep the buttons clear of camera cutouts when the video fills the screen.
+            Box(Modifier.fillMaxSize().then(if (fullscreen) Modifier.displayCutoutPadding() else Modifier)) {
             Box(
                 Modifier.fillMaxSize().background(
                     Brush.verticalGradient(

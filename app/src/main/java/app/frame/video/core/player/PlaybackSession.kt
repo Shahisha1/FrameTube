@@ -439,8 +439,9 @@ class PlaybackSession(
         userQueued.remove(entry.videoId)
         resetRecovery(entry.videoId)
         val current = player.currentMediaItem
+        // A freshly resolved address for the video already playing must not restart it.
+        // After an error the player is idle, so a retry still loads the new address.
         val sameSource = current?.mediaId == entry.videoId &&
-            current.localConfiguration?.uri?.toString() == source.uri &&
             player.playbackState != Player.STATE_IDLE
 
         if (sameSource) {
