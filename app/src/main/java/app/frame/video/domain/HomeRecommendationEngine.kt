@@ -12,28 +12,55 @@ object HomeRecommendationEngine {
     // Only generic requests build the remote candidate pool. User-specific interests
     // are derived and applied locally by rank().
     private val fallback = listOf("popular videos", "trending videos")
+    private val moreFallback = listOf(
+        "movies", "music videos", "gaming videos", "latest news", "sports highlights",
+        "educational videos", "podcasts", "comedy clips", "technology videos",
+        "cooking recipes", "travel videos", "science videos"
+    )
 
     fun candidateQueries(): List<String> = fallback
 
+    /** Generic queries used to keep the Home feed loading after the first page. */
+    fun moreCandidateQueries(): List<String> = moreFallback
+
     fun buildQueries(recentTitles: List<String>, recentSearches: List<String> = emptyList(), maxPersonalizedQueries: Int = 3): List<String> {
-        val scores = linkedMapOf<String, Double>()
-        fun add(text: String, weight: Double) {
+        val searchScores = linkedMapOf<String, Double>()
+        val titleScores = linkedMapOf<String, Double>()
+        fun add(target: MutableMap<String, Double>, text: String, weight: Double) {
             val words = tokenize(text).take(12)
-            if (words.size == 1) scores[words[0]] = (scores[words[0]] ?: 0.0) + weight
+            if (words.size == 1) target[words[0]] = (target[words[0]] ?: 0.0) + weight
             for (size in 2..3) {
                 if (words.size < size) continue
                 for (start in 0..words.size - size) {
                     val phrase = words.subList(start, start + size).joinToString(" ")
-                    scores[phrase] = (scores[phrase] ?: 0.0) + weight * if (size == 3) 1.15 else 1.0
+                    target[phrase] = (target[phrase] ?: 0.0) + weight * if (size == 3) 1.15 else 1.0
                 }
             }
         }
-        recentSearches.take(12).forEachIndexed { i, q -> add(q, 2.8 * decay(i)) }
-        recentTitles.take(12).forEachIndexed { i, title -> add(title, decay(i)) }
-        val personalized = scores.entries.sortedWith(
-            compareByDescending<Map.Entry<String, Double>> { it.value }.thenByDescending { it.key.length }
-        ).map { it.key }.distinct().take(maxPersonalizedQueries.coerceIn(0, 6))
-        return (personalized + fallback).distinct()
+        recentSearches.take(12).forEachIndexed { i, q -> add(searchScores, q, 2.8 * decay(i)) }
+        recentTitles.take(12).forEachIndexed { i, title -> add(titleScores, title, decay(i)) }
+        val scores = linkedMapOf<String, Double>()
+        (searchScores.keys + titleScores.keys).forEach { key ->
+            scores[key] = (searchScores[key] ?: 0.0) + (titleScores[key] ?: 0.0)
+        }
+        val comparator = compareByDescending<Map.Entry<String, Double>> { it.value }
+            .thenBy { it.key.length }
+            .thenBy { it.key }
+        val ranked = scores.entries.sortedWith(comparator).map { it.key }
+        val limit = maxPersonalizedQueries.coerceIn(0, 6)
+        if (limit == 0) return fallback.toList()
+        val selected = mutableListOf<String>()
+        // Keep both recent searches and recent watch titles represented when both exist.
+        if (limit >= 2) {
+            val topSearch = searchScores.entries.sortedWith(comparator).firstOrNull()?.key
+            val topTitle = titleScores.entries.sortedWith(comparator).firstOrNull()?.key
+            if (topSearch != null && topTitle != null && topSearch != topTitle) {
+                selected += topSearch
+                selected += topTitle
+            }
+        }
+        ranked.forEach { if (selected.size < limit && it !in selected) selected += it }
+        return (selected + fallback).distinct()
     }
 
     fun rank(candidates: List<VideoMetadataResult>, recentTitles: List<String>, recentSearches: List<String>, limit: Int = 36, maxPerChannel: Int = 3): List<VideoMetadataResult> {

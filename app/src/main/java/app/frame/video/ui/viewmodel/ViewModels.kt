@@ -328,14 +328,19 @@ data class SubscriptionFeedUiState(
     val error: String? = null,
     val discoveredVideos: List<VideoMetadataResult> = emptyList(),
     val discoveryLoading: Boolean = false,
+    val discoveryLoadingMore: Boolean = false,
+    val discoveryHasMore: Boolean = false,
     val discoveryError: String? = null,
+    val discoveryMoreError: String? = null,
     val discoveryContext: String? = null,
     val shortsVideos: List<VideoMetadataResult> = emptyList(),
     val shortsLoading: Boolean = false,
     val shortsError: String? = null,
     val topicQueries: List<String> = emptyList(),
     val topicVideos: Map<String, List<VideoMetadataResult>> = emptyMap(),
+    val topicNextTokens: Map<String, String> = emptyMap(),
     val topicLoading: String? = null,
+    val topicLoadingMore: String? = null,
     val topicError: String? = null
 )
 
@@ -347,11 +352,29 @@ class DiscoveryViewModel(
     private val _state = MutableStateFlow(SubscriptionFeedUiState())
     val state: StateFlow<SubscriptionFeedUiState> = _state
 
+    private data class DiscoverySource(
+        val query: String,
+        var nextPageToken: String?,
+        var fetched: Boolean = true
+    )
+
+    private data class DiscoveryBatch(
+        val items: List<VideoMetadataResult>,
+        val hasMore: Boolean,
+        val error: String? = null
+    )
+
     private var feedLoadJob: Job? = null
     private var discoveryLoadJob: Job? = null
+    private var discoveryMoreJob: Job? = null
     private var shortsLoadJob: Job? = null
     private var topicLoadJob: Job? = null
+    private var topicMoreJob: Job? = null
     private var topicRequestGeneration = 0
+    private var discoveryGeneration = 0
+    private var discoverySources: MutableList<DiscoverySource> = mutableListOf()
+    private var discoveryExtraQueries: List<String> = emptyList()
+    private var discoveryExtraIndex = 0
     private var lastDiscoveryRefreshAt = 0L
 
     init {
@@ -398,10 +421,104 @@ class DiscoveryViewModel(
             // single source of truth for subsequent database changes.
             feedLoadJob?.cancel()
             discoveryLoadJob?.cancel()
+            discoveryMoreJob?.cancel()
             shortsLoadJob?.cancel()
+            topicMoreJob?.cancel()
             feedLoadJob = launch { loadFeed(repo.observeSubscribedChannels().first()) }
             discoveryLoadJob = launch { loadDiscovery(repo.observeRecentHistory(12).first(), repo.observeSearchHistory(12).first().map { it.query }) }
         }
+    }
+
+    private fun hasMoreDiscovery(): Boolean =
+        discoverySources.any { !it.fetched || it.nextPageToken != null } ||
+            discoveryExtraIndex < discoveryExtraQueries.size
+
+    /** Appends another page of discovery results so Home keeps scrolling like a feed. */
+    fun loadMoreDiscovery() {
+        val current = _state.value
+        if (current.discoveryLoading || current.discoveryLoadingMore || !current.discoveryHasMore ||
+            current.discoveredVideos.isEmpty()
+        ) return
+        val generation = discoveryGeneration
+        discoveryMoreJob?.cancel()
+        discoveryMoreJob = viewModelScope.launch {
+            _state.value = _state.value.copy(discoveryLoadingMore = true, discoveryMoreError = null)
+            try {
+                val seen = _state.value.discoveredVideos.mapTo(HashSet()) { it.videoId }
+                var fresh: List<VideoMetadataResult> = emptyList()
+                var more = hasMoreDiscovery()
+                var lastError: String? = null
+                var rounds = 0
+                while (fresh.isEmpty() && more && rounds < 4) {
+                    rounds += 1
+                    val batch = fetchNextDiscoveryBatch()
+                    if (generation != discoveryGeneration) return@launch
+                    fresh = batch.items.filter { seen.add(it.videoId) }
+                    more = batch.hasMore
+                    lastError = batch.error
+                }
+                if (generation == discoveryGeneration) {
+                    val exhaustedWithoutResults = fresh.isEmpty()
+                    _state.value = _state.value.copy(
+                        discoveryLoadingMore = false,
+                        discoveredVideos = _state.value.discoveredVideos + fresh,
+                        discoveryHasMore = if (exhaustedWithoutResults) false else more,
+                        discoveryMoreError = if (exhaustedWithoutResults) {
+                            lastError ?: "Could not load more videos right now."
+                        } else null
+                    )
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (generation == discoveryGeneration) {
+                    _state.value = _state.value.copy(
+                        discoveryLoadingMore = false,
+                        discoveryMoreError = "Could not load more videos. Check your connection and try again."
+                    )
+                }
+            }
+        }
+    }
+
+    private suspend fun fetchNextDiscoveryBatch(): DiscoveryBatch {
+        var active = discoverySources.filter { !it.fetched || it.nextPageToken != null }
+        while (active.size < 2 && discoveryExtraIndex < discoveryExtraQueries.size) {
+            val query = discoveryExtraQueries[discoveryExtraIndex++]
+            val source = DiscoverySource(query, null, fetched = false)
+            discoverySources += source
+            active = active + source
+        }
+        if (active.isEmpty()) return DiscoveryBatch(emptyList(), hasMoreDiscovery())
+        val selected = active.take(2)
+        val gate = Semaphore(2)
+        val results = coroutineScope {
+            selected.map { source ->
+                async {
+                    gate.withPermit {
+                        val response = withTimeoutOrNull(12_000) {
+                            videoProvider.searchVideos(source.query, pageToken = source.nextPageToken)
+                        }
+                        Triple(source, response?.nextPageToken, response)
+                    }
+                }
+            }.awaitAll()
+        }
+        val batches = mutableListOf<List<VideoMetadataResult>>()
+        var error: String? = null
+        results.forEach { (source, nextToken, response) ->
+            source.fetched = true
+            if (response == null) {
+                discoverySources.remove(source)
+            } else {
+                response.errorMessage?.let { error = it }
+                source.nextPageToken = nextToken
+                if (nextToken == null) discoverySources.remove(source)
+                if (response.items.isNotEmpty()) batches += response.items
+            }
+        }
+        val blended = app.frame.video.domain.HomeRecommendationEngine.interleave(batches, limit = 48)
+        return DiscoveryBatch(blended, hasMoreDiscovery(), error)
     }
 
     /** Loads a topic chip's real search results on demand. */
@@ -410,15 +527,19 @@ class DiscoveryViewModel(
         if (term.isEmpty() || _state.value.topicLoading == term || term in _state.value.topicVideos) return
         val generation = ++topicRequestGeneration
         topicLoadJob?.cancel()
-        _state.value = _state.value.copy(topicLoading = term, topicError = null)
+        topicMoreJob?.cancel()
+        _state.value = _state.value.copy(topicLoading = term, topicLoadingMore = null, topicError = null)
         topicLoadJob = viewModelScope.launch {
             try {
                 val response = withTimeoutOrNull(12_000) { videoProvider.searchVideos(term) }
                 val items = response?.items.orEmpty()
                 if (topicRequestGeneration == generation) {
+                    val tokens = _state.value.topicNextTokens.toMutableMap()
+                    response?.nextPageToken?.let { tokens[term] = it } ?: tokens.remove(term)
                     _state.value = _state.value.copy(
                         topicLoading = null,
                         topicVideos = _state.value.topicVideos + (term to items),
+                        topicNextTokens = tokens,
                         topicError = if (items.isEmpty()) response?.errorMessage ?: "No videos were returned for this topic." else null
                     )
                 }
@@ -435,6 +556,47 @@ class DiscoveryViewModel(
         }
     }
 
+    /** Appends the next page for the selected topic chip. */
+    fun loadMoreTopic(query: String) {
+        val term = query.trim()
+        val token = _state.value.topicNextTokens[term] ?: return
+        if (term.isEmpty() || _state.value.topicLoading == term || _state.value.topicLoadingMore == term) return
+        if (term !in _state.value.topicVideos) return
+        topicMoreJob?.cancel()
+        _state.value = _state.value.copy(topicLoadingMore = term)
+        topicMoreJob = viewModelScope.launch {
+            try {
+                val response = withTimeoutOrNull(12_000) {
+                    videoProvider.searchVideos(term, pageToken = token)
+                }
+                if (response == null) {
+                    val tokens = _state.value.topicNextTokens.toMutableMap()
+                    tokens.remove(term)
+                    _state.value = _state.value.copy(topicLoadingMore = null, topicNextTokens = tokens)
+                    return@launch
+                }
+                val existing = _state.value.topicVideos[term].orEmpty()
+                val seen = existing.mapTo(HashSet()) { it.videoId }
+                val fresh = response.items.filter { seen.add(it.videoId) }
+                val tokens = _state.value.topicNextTokens.toMutableMap()
+                response.nextPageToken?.let { tokens[term] = it } ?: tokens.remove(term)
+                _state.value = _state.value.copy(
+                    topicLoadingMore = null,
+                    topicVideos = if (fresh.isEmpty()) _state.value.topicVideos
+                        else _state.value.topicVideos + (term to (existing + fresh)),
+                    topicNextTokens = tokens,
+                    topicError = if (response.errorMessage != null && existing.isEmpty()) response.errorMessage else _state.value.topicError
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                val tokens = _state.value.topicNextTokens.toMutableMap()
+                tokens.remove(term)
+                _state.value = _state.value.copy(topicLoadingMore = null, topicNextTokens = tokens)
+            }
+        }
+    }
+
     private suspend fun loadDiscovery(history: List<VideoEntity>, searches: List<String>) {
         lastDiscoveryRefreshAt = System.currentTimeMillis()
         val titles = history.mapNotNull { it.title.takeIf(String::isNotBlank) }
@@ -446,7 +608,18 @@ class DiscoveryViewModel(
             .filterNot { it in app.frame.video.domain.HomeRecommendationEngine.candidateQueries() }
         val queries = app.frame.video.domain.HomeRecommendationEngine.candidateQueries()
         val context = personalQueries.firstOrNull()
-        _state.value = _state.value.copy(discoveryLoading = true, discoveryError = null)
+        discoveryGeneration += 1
+        val generation = discoveryGeneration
+        discoveryMoreJob?.cancel()
+        discoverySources = mutableListOf()
+        discoveryExtraQueries = app.frame.video.domain.HomeRecommendationEngine.moreCandidateQueries()
+        discoveryExtraIndex = 0
+        _state.value = _state.value.copy(
+            discoveryLoading = true,
+            discoveryLoadingMore = false,
+            discoveryError = null,
+            discoveryMoreError = null
+        )
 
         try {
             // Bound concurrency: several independent topic searches run together,
@@ -472,13 +645,22 @@ class DiscoveryViewModel(
             val videos = app.frame.video.domain.HomeRecommendationEngine.rank(
                 candidates = blended, recentTitles = titles, recentSearches = searches, limit = 36
             )
+            if (generation != discoveryGeneration) return
             val perQuery = responses.mapNotNull { (query, response) -> response?.let { query to it.items } }.toMap()
+            val perQueryTokens = responses.mapNotNull { (query, response) ->
+                response?.nextPageToken?.let { query to it }
+            }.toMap()
+            discoverySources = responses.mapNotNull { (query, response) ->
+                response?.nextPageToken?.let { DiscoverySource(query, it, fetched = true) }
+            }.toMutableList()
             val error = responses.mapNotNull { (_, response) -> response?.errorMessage }.firstOrNull()
             val timedOut = responses.any { it.second == null }
 
             _state.value = _state.value.copy(
                 discoveryLoading = false,
+                discoveryLoadingMore = false,
                 discoveredVideos = videos,
+                discoveryHasMore = hasMoreDiscovery(),
                 discoveryError = if (videos.isEmpty()) {
                     error ?: if (timedOut) {
                         "Discovery took too long. Check your connection and try again."
@@ -486,20 +668,26 @@ class DiscoveryViewModel(
                         "No public videos were returned. Try refreshing or search for a topic."
                     }
                 } else null,
+                discoveryMoreError = null,
                 discoveryContext = context?.let { "Based on: $it" } ?: "Picked for you",
                 topicQueries = personalQueries,
                 topicVideos = perQuery,
+                topicNextTokens = perQueryTokens,
                 topicLoading = null,
+                topicLoadingMore = null,
                 topicError = null
             )
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            _state.value = _state.value.copy(
-                discoveryLoading = false,
-                topicLoading = null,
-                discoveryError = "Could not load discovery videos. Check your connection and try again."
-            )
+            if (generation == discoveryGeneration) {
+                _state.value = _state.value.copy(
+                    discoveryLoading = false,
+                    discoveryLoadingMore = false,
+                    topicLoading = null,
+                    discoveryError = "Could not load discovery videos. Check your connection and try again."
+                )
+            }
         }
     }
 
