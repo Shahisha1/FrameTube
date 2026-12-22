@@ -27,8 +27,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Subscriptions
 import androidx.compose.material.icons.filled.VideoLibrary
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -80,6 +78,11 @@ import app.frame.video.core.datastore.PipedConfig
 import app.frame.video.domain.playback.PlaybackQueueEntry
 import app.frame.video.domain.playback.PlaybackQueueMode
 import app.frame.video.ui.components.MiniPlayer
+import app.frame.video.ui.components.FrameMenu
+import app.frame.video.ui.components.FrameMenuItem
+import app.frame.video.ui.components.LocalVideoActions
+import app.frame.video.ui.components.VideoActions
+import androidx.compose.runtime.CompositionLocalProvider
 import app.frame.video.ui.navigation.Routes
 import app.frame.video.ui.screens.ChannelsScreen
 import app.frame.video.ui.screens.SubscriptionsScreen
@@ -136,7 +139,7 @@ fun FrameApp(
     val discovery: DiscoveryViewModel = viewModel(factory = viewModelFactory { initializer { DiscoveryViewModel(container.library, container.channelProvider, container.providerManager.metadataProvider("newpipe")!!) } })
     val importVm: ImportViewModel = viewModel(factory = viewModelFactory { initializer { ImportViewModel(container.importer, container.contentResolver, container.metadataEnrichmentScheduler) } })
     val piped by container.preferences.pipedConfig.collectAsStateWithLifecycle(initialValue = PipedConfig(false, ""))
-    val sponsorBlockEnabled by container.preferences.sponsorBlockEnabled.collectAsStateWithLifecycle(initialValue = false)
+    val sponsorBlockEnabled by container.preferences.sponsorBlockEnabled.collectAsStateWithLifecycle(initialValue = true)
     val sponsorBlockCategories by container.preferences.sponsorBlockCategories.collectAsStateWithLifecycle(initialValue = FramePreferences.DEFAULT_SPONSORBLOCK_CATEGORIES)
     val deArrowEnabled by container.preferences.deArrowEnabled.collectAsStateWithLifecycle(initialValue = false)
     val returnDislikeEnabled by container.preferences.returnDislikeEnabled.collectAsStateWithLifecycle(initialValue = false)
@@ -184,6 +187,8 @@ fun FrameApp(
     val miniEntry = sessionState.queue.current?.takeIf { it.videoId == sessionState.currentVideoId }
     val showMiniPlayer = !isInPip && !isWatchDestination && !isShortsDestination && miniEntry != null
 
+    val videoActions = remember(container) { VideoActions(container.library, container.playbackSession, container.downloads) }
+    CompositionLocalProvider(LocalVideoActions provides videoActions) {
     Scaffold(
         containerColor = if (isShortsDestination) Color.Black else MaterialTheme.colorScheme.background,
         contentWindowInsets = if (isShortsDestination) androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0) else androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
@@ -255,40 +260,14 @@ fun FrameApp(
                             description = "More options",
                             onClick = { topMenuExpanded = true }
                         )
-                        DropdownMenu(
-                            expanded = topMenuExpanded,
-                            onDismissRequest = { topMenuExpanded = false },
-                            shape = MaterialTheme.shapes.large,
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            tonalElevation = 0.dp,
-                            shadowElevation = 8.dp
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("Subscriptions") },
-                                leadingIcon = { Icon(Icons.Default.Subscriptions, contentDescription = null) },
-                                onClick = { topMenuExpanded = false; nav.navigate(Routes.SUBSCRIPTIONS) }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Playlists") },
-                                leadingIcon = { Icon(Icons.Default.VideoLibrary, contentDescription = null) },
-                                onClick = { topMenuExpanded = false; nav.navigate(Routes.PLAYLISTS) }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Watch history") },
-                                leadingIcon = { Icon(Icons.Default.Refresh, contentDescription = null) },
-                                onClick = { topMenuExpanded = false; nav.navigate(Routes.HISTORY) }
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Liked videos") },
-                                leadingIcon = { Icon(Icons.Default.Favorite, contentDescription = null) },
-                                onClick = { topMenuExpanded = false; nav.navigate(Routes.LIKED) }
-                            )
+                        FrameMenu(topMenuExpanded, { topMenuExpanded = false }) {
+                            fun open(route: String) { topMenuExpanded = false; nav.navigate(route) }
+                            FrameMenuItem("Subscriptions", Icons.Default.Subscriptions) { open(Routes.SUBSCRIPTIONS) }
+                            FrameMenuItem("Playlists", Icons.Default.VideoLibrary) { open(Routes.PLAYLISTS) }
+                            FrameMenuItem("Watch history", Icons.Default.Refresh) { open(Routes.HISTORY) }
+                            FrameMenuItem("Liked videos", Icons.Default.Favorite) { open(Routes.LIKED) }
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            DropdownMenuItem(
-                                text = { Text("Settings") },
-                                leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) },
-                                onClick = { topMenuExpanded = false; nav.navigate(Routes.SETTINGS) }
-                            )
+                            FrameMenuItem("Settings", Icons.Default.Settings) { open(Routes.SETTINGS) }
                         }
                     }
                 }
@@ -313,9 +292,9 @@ fun FrameApp(
                             onOpen = { openVideo(miniEntry.videoId) }
                         )
                     }
-                    if (showNavigation) {
+                    if (showNavigation) Box(Modifier.fillMaxWidth().height(80.dp)) {
                         Surface(
-                            modifier = Modifier.fillMaxWidth().height(64.dp),
+                            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(64.dp),
                             shape = RoundedCornerShape(32.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
                             contentColor = MaterialTheme.colorScheme.onSurface,
@@ -326,14 +305,20 @@ fun FrameApp(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 items.forEach { item ->
+                                    // Search keeps its label here; its icon is the raised button above.
+                                    val isSearch = item.route == Routes.SEARCH
                                     val selected = destination?.hierarchy?.any { it.route == item.route } == true
                                     val indicator by animateColorAsState(
-                                        targetValue = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                                        targetValue = if (selected && !isSearch) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
                                         animationSpec = tween(140),
                                         label = "navIndicator"
                                     )
                                     val contentColor by animateColorAsState(
-                                        targetValue = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        targetValue = when {
+                                            selected && isSearch -> MaterialTheme.colorScheme.primary
+                                            selected -> MaterialTheme.colorScheme.onPrimaryContainer
+                                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
                                         animationSpec = tween(140),
                                         label = "navContent"
                                     )
@@ -366,9 +351,9 @@ fun FrameApp(
                                                 }
                                             },
                                         horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.Center
+                                        verticalArrangement = if (isSearch) Arrangement.Bottom else Arrangement.Center
                                     ) {
-                                        Icon(
+                                        if (!isSearch) Icon(
                                             item.icon,
                                             contentDescription = item.label,
                                             tint = contentColor,
@@ -384,6 +369,23 @@ fun FrameApp(
                                 }
                             }
                         }
+                        Box(
+                            Modifier.align(Alignment.TopCenter).size(56.dp)
+                                .shadow(8.dp, CircleShape)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary)
+                                .clickable(role = Role.Button) {
+                                    if (isSearchDestination) searchFocusRequest += 1 else openSearch()
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Default.Search,
+                                contentDescription = "Search videos",
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(26.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -394,7 +396,6 @@ fun FrameApp(
                 composable(Routes.HOME) {
                     HomeScreen(
                         library, discovery,
-                        onOpenImport = { openImport() },
                         onOpenChannels = { nav.navigate(Routes.SUBSCRIPTIONS) },
                         onOpenSearch = { openSearch() },
                         onExploreTopic = { topic ->
@@ -438,7 +439,7 @@ fun FrameApp(
                         onOpenSearch = { openSearch() }
                     )
                 }
-                composable(Routes.SUBSCRIPTIONS) { SubscriptionsScreen(library, discovery, onImport = { openImport() }, onOpenChannel = { nav.navigate(Routes.channel(it)) }, onOpenVideo = openVideo) }
+                composable(Routes.SUBSCRIPTIONS) { SubscriptionsScreen(library, discovery, onSearch = { openSearch() }, onOpenChannel = { nav.navigate(Routes.channel(it)) }, onOpenVideo = openVideo) }
                 composable(Routes.LIBRARY) {
                     LibraryScreen(
                         vm = library,
@@ -449,10 +450,10 @@ fun FrameApp(
                         onOpenChannel = { nav.navigate(Routes.channel(it)) },
                         onOpenPlaylist = { nav.navigate(Routes.playlist(it)) },
                         onPlayDownload = { id -> nav.navigate(Routes.localPlayer(id)) },
-                        onImport = openImport
+                        onSearch = { openSearch() }
                     )
                 }
-                composable(Routes.PLAYLISTS) { PlaylistsScreen(library, onOpenPlaylist = { nav.navigate(Routes.playlist(it)) }, onImport = { openImport() }) }
+                composable(Routes.PLAYLISTS) { PlaylistsScreen(library, onOpenPlaylist = { nav.navigate(Routes.playlist(it)) }, onSearch = { openSearch() }) }
                 composable(Routes.CHANNEL) { entry ->
                     val id = entry.arguments?.getString("channelId").orEmpty()
                     val channelVm: ChannelDetailViewModel = viewModel(
@@ -496,10 +497,10 @@ fun FrameApp(
                         repository = container.library,
                         metadataProvider = container.providerManager.metadataProvider("newpipe")!!,
                         onOpenVideo = openVideo,
-                        onImport = { openImport() }
+                        onSearch = { openSearch() }
                     )
                 }
-                composable(Routes.LIKED) { LikedScreen(library, openVideo, onImport = { openImport() }) }
+                composable(Routes.LIKED) { LikedScreen(library, openVideo, onSearch = { openSearch() }) }
                 composable(Routes.SEARCH) {
                     SearchScreen(
                         search,
@@ -577,11 +578,13 @@ fun FrameApp(
                     )
                 }
                 composable(Routes.LOCAL_PLAYER) { entry ->
-                    val id = entry.arguments?.getString("downloadId")?.toLongOrNull()
+                    val id = entry.arguments?.getString("downloadId")
+                    LaunchedEffect(id) { container.playbackSession.pause() }
                     if (id != null) LocalDownloadPlayerScreen(id, container.downloads) { nav.popBackStack() } else Text("Invalid download")
                 }
             }
         }
+    }
     }
 }
 

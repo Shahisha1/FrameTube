@@ -263,7 +263,10 @@ fun VideoRow(
                 )
             }
         }
-        trailingContent?.invoke()
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            VideoMenuButton(video.id, title, thumbnail)
+            trailingContent?.invoke()
+        }
     }
 }
 

@@ -71,6 +71,20 @@ class PlaybackQueue {
         return snapshot()
     }
 
+    /** Places items directly after the current one, moving them there if already queued. */
+    fun insertAfterCurrent(items: List<PlaybackQueueEntry>): PlaybackQueueSnapshot {
+        val currentId = entries.getOrNull(currentIndex)?.videoId
+        val added = items.filter { it.videoId.isNotBlank() && it.videoId != currentId }.distinctBy { it.videoId }
+        if (added.isEmpty()) return snapshot()
+        val addedIds = added.mapTo(mutableSetOf()) { it.videoId }
+        val rest = entries.filterNot { it.videoId in addedIds }
+        val at = rest.indexOfFirst { it.videoId == currentId } + 1
+        entries = rest.take(at) + added + rest.drop(at)
+        currentIndex = if (currentId == null) 0 else at - 1
+        if (entries.size > 1 && mode != PlaybackQueueMode.SHORTS) mode = PlaybackQueueMode.USER
+        return snapshot()
+    }
+
     /** Randomizes only items after the current item; playback history stays in place. */
     fun shuffleUpcoming(random: Random = Random.Default): PlaybackQueueSnapshot {
         if (currentIndex < 0 || currentIndex >= entries.lastIndex) return snapshot()

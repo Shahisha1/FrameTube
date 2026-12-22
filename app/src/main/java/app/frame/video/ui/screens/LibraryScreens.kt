@@ -83,6 +83,7 @@ import app.frame.video.ui.components.EmptyState
 import app.frame.video.ui.components.FrameFilterChip
 import app.frame.video.ui.components.PagedList
 import app.frame.video.ui.components.VideoRow
+import app.frame.video.ui.components.VideoMenuButton
 import app.frame.video.ui.components.VideoThumbnail
 import app.frame.video.ui.viewmodel.LibraryViewModel
 import app.frame.video.ui.viewmodel.SearchViewModel
@@ -93,12 +94,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeoutOrNull
 
 @Composable
-fun ChannelsScreen(vm: LibraryViewModel, onImport: () -> Unit, onOpenChannel: (String) -> Unit) {
+fun ChannelsScreen(vm: LibraryViewModel, onSearch: () -> Unit, onOpenChannel: (String) -> Unit) {
     val items = vm.channels.collectAsLazyPagingItems()
     Column(Modifier.fillMaxSize()) {
         LibraryHeading("YOUR NETWORK", "Channels", "Channels from your saved archive.")
         Box(Modifier.weight(1f)) {
-            PagedList(items, key = { it.id }, emptyTitle = "No channels yet", emptyHint = "Subscriptions from your Takeout appear here.", actionLabel = "Import Takeout", onAction = onImport) {
+            PagedList(items, key = { it.id }, emptyTitle = "No channels yet", emptyHint = "Subscribe to a channel and it appears here.", actionLabel = "Search videos", onAction = onSearch) {
                 FrameListCard(onClick = { onOpenChannel(it.id) }, onClickLabel = "Open channel",
                     headlineContent = { Text(it.title, maxLines = 1, style = MaterialTheme.typography.titleMedium) },
                     supportingContent = { Text("Subscribed channel") },
@@ -123,7 +124,7 @@ fun ChannelsScreen(vm: LibraryViewModel, onImport: () -> Unit, onOpenChannel: (S
 }
 
 @Composable
-fun PlaylistsScreen(vm: LibraryViewModel, onOpenPlaylist: (String) -> Unit, onImport: () -> Unit) {
+fun PlaylistsScreen(vm: LibraryViewModel, onOpenPlaylist: (String) -> Unit, onSearch: () -> Unit) {
     val items = vm.playlists.collectAsLazyPagingItems()
     var showCreate by remember { mutableStateOf(false) }
     var title by remember { mutableStateOf("") }
@@ -145,7 +146,7 @@ fun PlaylistsScreen(vm: LibraryViewModel, onOpenPlaylist: (String) -> Unit, onIm
             Text("New playlist", modifier = Modifier.padding(start = 6.dp))
         }
         Box(Modifier.weight(1f).padding(top = 6.dp)) {
-            PagedList(items, key = { it.id }, emptyTitle = "No playlists yet", emptyHint = "Create a playlist or import one from Takeout.", actionLabel = "Import Takeout", onAction = onImport) {
+            PagedList(items, key = { it.id }, emptyTitle = "No playlists yet", emptyHint = "Create a playlist, or use Save to playlist on any video.", actionLabel = "Search videos", onAction = onSearch) {
                 FrameListCard(onClick = { onOpenPlaylist(it.id) }, onClickLabel = "Open playlist",
                     headlineContent = { Text(it.title, style = MaterialTheme.typography.titleMedium) },
                     supportingContent = { Text("Playlist") },
@@ -359,7 +360,7 @@ fun HistoryScreen(
     repository: LibraryRepository,
     metadataProvider: VideoProvider,
     onOpenVideo: (String) -> Unit,
-    onImport: () -> Unit
+    onSearch: () -> Unit
 ) {
     val items = vm.history.collectAsLazyPagingItems()
     val visibleHistory = items.itemSnapshotList.items
@@ -401,7 +402,7 @@ fun HistoryScreen(
             }
         }
         Box(Modifier.weight(1f)) {
-            PagedList(items, key = { it.id }, emptyTitle = "No watch history", emptyHint = "Imported watch history appears here, newest first.", actionLabel = "Import Takeout", onAction = onImport) {
+            PagedList(items, key = { it.id }, emptyTitle = "No watch history", emptyHint = "Videos you watch appear here, newest first.", actionLabel = "Search videos", onAction = onSearch) {
                 VideoRow(it, onOpenVideo, trailingContent = {
                     IconButton(onClick = { vm.removeHistoryEntry(it.id) }) {
                         Icon(Icons.Default.Delete, contentDescription = "Remove from watch history")
@@ -422,12 +423,12 @@ fun HistoryScreen(
 }
 
 @Composable
-fun LikedScreen(vm: LibraryViewModel, onOpenVideo: (String) -> Unit, onImport: () -> Unit) {
+fun LikedScreen(vm: LibraryViewModel, onOpenVideo: (String) -> Unit, onSearch: () -> Unit) {
     val items = vm.liked.collectAsLazyPagingItems()
     Column(Modifier.fillMaxSize()) {
         LibraryHeading("Liked videos", "Liked videos", "Videos you have marked as liked.")
         Box(Modifier.weight(1f)) {
-            PagedList(items, key = { it.id }, emptyTitle = "No liked videos", emptyHint = "Frame has not found a verified liked-videos file in the Takeout formats it understands yet.", actionLabel = "Import Takeout", onAction = onImport) { VideoRow(it, onOpenVideo) }
+            PagedList(items, key = { it.id }, emptyTitle = "No liked videos", emptyHint = "Tap like on a video to keep it here.", actionLabel = "Search videos", onAction = onSearch) { VideoRow(it, onOpenVideo) }
         }
     }
 }
@@ -819,7 +820,7 @@ fun SearchScreen(
 fun SubscriptionsScreen(
     vm: LibraryViewModel,
     discovery: DiscoveryViewModel,
-    onImport: () -> Unit,
+    onSearch: () -> Unit,
     onOpenChannel: (String) -> Unit,
     onOpenVideo: (String) -> Unit
 ) {
@@ -839,7 +840,6 @@ fun SubscriptionsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            TextButton(onClick = onImport) { Text("Manage") }
             IconButton(onClick = discovery::refresh) {
                 Icon(Icons.Default.Refresh, contentDescription = "Refresh subscriptions")
             }
@@ -912,8 +912,8 @@ fun SubscriptionsScreen(
             feed.videos.isEmpty() -> EmptyState(
                 "No recent uploads",
                 "New public videos from your subscribed channels will appear here.",
-                "Import subscriptions",
-                onImport
+                "Find channels",
+                onSearch
             )
             else -> LazyColumn(
                 Modifier.fillMaxSize(),
@@ -981,6 +981,7 @@ fun SubscriptionsScreen(
                                 )
                             }
                         }
+                        VideoMenuButton(video.videoId, video.title ?: "YouTube video", video.thumbnailUrl)
                     }
                 }
             }

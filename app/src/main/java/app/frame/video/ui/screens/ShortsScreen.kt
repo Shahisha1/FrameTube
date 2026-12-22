@@ -71,6 +71,7 @@ import app.frame.video.domain.LibraryRepository
 import app.frame.video.domain.provider.VideoMetadataResult
 import app.frame.video.ui.components.AddToPlaylistDialog
 import app.frame.video.ui.components.VideoThumbnail
+import app.frame.video.ui.components.VideoMenuButton
 import app.frame.video.ui.viewmodel.DiscoveryViewModel
 import app.frame.video.ui.viewmodel.PlayerUiState
 import app.frame.video.ui.viewmodel.PlayerViewModel
@@ -96,8 +97,13 @@ fun ShortsScreen(
 ) {
     val feed by discovery.state.collectAsStateWithLifecycle()
     val shorts = feed.shortsVideos
-    val pagerState = rememberPagerState(pageCount = { shorts.size })
-    val scope = rememberCoroutineScope()
+    // Open on the Short that was tapped, when the queue was set up for it.
+    val startPage = remember {
+        val queue = session.state.value.queue
+        if (queue.mode != PlaybackQueueMode.SHORTS) 0
+        else shorts.indexOfFirst { it.videoId == queue.current?.videoId }.coerceAtLeast(0)
+    }
+    val pagerState = rememberPagerState(initialPage = startPage, pageCount = { shorts.size })
     val sessionState by session.state.collectAsStateWithLifecycle()
 
     LaunchedEffect(discovery) {
@@ -106,8 +112,7 @@ fun ShortsScreen(
 
     LaunchedEffect(shorts) {
         if (shorts.isNotEmpty()) {
-            val activeIndex = shorts.indexOfFirst { it.videoId == sessionState.currentVideoId }
-                .takeIf { it >= 0 } ?: pagerState.currentPage.coerceIn(0, shorts.lastIndex)
+            val activeIndex = pagerState.currentPage.coerceIn(0, shorts.lastIndex)
             session.setQueue(
                 entries = shorts.map { PlaybackQueueEntry(it.videoId, it.title.orEmpty(), it.thumbnailUrl) },
                 mode = PlaybackQueueMode.SHORTS,
@@ -116,7 +121,13 @@ fun ShortsScreen(
         }
     }
 
-    LaunchedEffect(sessionState.currentVideoId, shorts) {
+    // Ask for more before the end is reached.
+    LaunchedEffect(pagerState.currentPage, shorts.size) {
+        if (shorts.isNotEmpty() && pagerState.currentPage >= shorts.size - 5) discovery.loadMoreShorts()
+    }
+
+    // Follow the player only when it moves on, not when more Shorts are added.
+    LaunchedEffect(sessionState.currentVideoId) {
         val activeIndex = shorts.indexOfFirst { it.videoId == sessionState.currentVideoId }
         if (activeIndex >= 0 && activeIndex != pagerState.currentPage) {
             pagerState.animateScrollToPage(activeIndex)
@@ -444,6 +455,11 @@ private fun ShortsActivePage(
                 }
                 Text("Details", color = Color.White, style = MaterialTheme.typography.labelSmall)
             }
+            VideoMenuButton(
+                video.videoId, video.title ?: "Short video", video.thumbnailUrl,
+                modifier = Modifier.background(Color.Black.copy(alpha = 0.30f), CircleShape),
+                tint = Color.White
+            )
         }
     }
 

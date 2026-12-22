@@ -21,7 +21,7 @@ object Routes {
     const val CHANNEL = "channel/{channelId}"
     fun details(videoId: String) = "details/${Uri.encode(videoId)}"
     fun player(videoId: String) = "player/${Uri.encode(videoId)}"
-    fun localPlayer(downloadId: Long) = "local-player/$downloadId"
+    fun localPlayer(videoId: String) = "local-player/${Uri.encode(videoId)}"
     fun playlist(id: String) = "playlist/${Uri.encode(id)}"
     fun channel(id: String) = "channel/${Uri.encode(id)}"
 }

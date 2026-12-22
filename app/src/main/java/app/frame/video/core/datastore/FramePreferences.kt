@@ -41,7 +41,7 @@ class FramePreferences(private val context: Context) {
     val pipedConfig: Flow<PipedConfig> = context.frameDataStore.data.map {
         PipedConfig(it[pipedEnabledKey] ?: false, it[pipedUrlKey].orEmpty())
     }
-    val sponsorBlockEnabled: Flow<Boolean> = context.frameDataStore.data.map { it[sponsorBlockEnabledKey] ?: false }
+    val sponsorBlockEnabled: Flow<Boolean> = context.frameDataStore.data.map { it[sponsorBlockEnabledKey] ?: true }
     val sponsorBlockCategories: Flow<Set<String>> = context.frameDataStore.data.map {
         it[sponsorBlockCategoriesKey] ?: DEFAULT_SPONSORBLOCK_CATEGORIES
     }

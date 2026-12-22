@@ -1,6 +1,5 @@
 package app.frame.video.ui.screens
 
-import android.app.DownloadManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,6 +43,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.frame.video.data.download.DownloadItem
+import app.frame.video.data.download.DownloadStatus
+import app.frame.video.ui.components.startDownload
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.platform.LocalContext
 import app.frame.video.data.download.DownloadStore
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
@@ -53,13 +58,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-fun DownloadsScreen(store: DownloadStore, onPlay: (Long) -> Unit) {
+fun DownloadsScreen(store: DownloadStore, onPlay: (String) -> Unit) {
     var downloads by remember { mutableStateOf<List<DownloadItem>>(emptyList()) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var pendingRemove by remember { mutableStateOf<DownloadItem?>(null) }
     LaunchedEffect(store) {
         while (isActive) {
             downloads = withContext(Dispatchers.IO) { store.list() }
-            delay(1_500)
+            delay(1_000)
         }
     }
     LazyColumn(
@@ -106,26 +113,41 @@ fun DownloadsScreen(store: DownloadStore, onPlay: (Long) -> Unit) {
                 }
             }
         } else {
-            items(downloads, key = { it.id }) { item ->
-                DownloadRow(item, onPlay) {
-                    scope.launch {
-                        withContext(Dispatchers.IO) { store.remove(item.id) }
-                        downloads = withContext(Dispatchers.IO) { store.list() }
-                    }
-                }
+            items(downloads, key = { it.videoId }) { item ->
+                DownloadRow(
+                    item, onPlay,
+                    onRetry = { scope.launch { startDownload(context, store, item.videoId, item.title) } },
+                    onRemove = { pendingRemove = item }
+                )
             }
         }
+    }
+    pendingRemove?.let { item ->
+        AlertDialog(
+            onDismissRequest = { pendingRemove = null },
+            title = { Text("Delete download?") },
+            text = { Text(item.title) },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingRemove = null
+                    scope.launch {
+                        withContext(Dispatchers.IO) { store.remove(item.videoId) }
+                        downloads = withContext(Dispatchers.IO) { store.list() }
+                    }
+                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { pendingRemove = null }) { Text("Cancel") } }
+        )
     }
 }
 
 @Composable
-private fun DownloadRow(item: DownloadItem, onPlay: (Long) -> Unit, onRemove: () -> Unit) {
+private fun DownloadRow(item: DownloadItem, onPlay: (String) -> Unit, onRetry: () -> Unit, onRemove: () -> Unit) {
     val status = when (item.status) {
-        DownloadManager.STATUS_SUCCESSFUL -> "Available offline"
-        DownloadManager.STATUS_RUNNING -> "Downloading"
-        DownloadManager.STATUS_PENDING -> "Waiting"
-        DownloadManager.STATUS_PAUSED -> "Paused"
-        else -> "Download failed · code ${item.reason}"
+        DownloadStatus.DONE -> "Available offline · ${item.downloadedBytes / 1_048_576} MB"
+        DownloadStatus.RUNNING -> "Downloading"
+        DownloadStatus.QUEUED -> "Waiting"
+        DownloadStatus.FAILED -> item.error ?: "Download failed"
     }
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -142,16 +164,12 @@ private fun DownloadRow(item: DownloadItem, onPlay: (Long) -> Unit, onRemove: ()
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                 contentAlignment = Alignment.Center
             ) {
-                if (item.videoId != null) {
-                    AsyncImage(
-                        model = "https://i.ytimg.com/vi/${item.videoId}/hqdefault.jpg",
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                } else {
-                    Icon(Icons.Default.Download, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                AsyncImage(
+                    model = "https://i.ytimg.com/vi/${item.videoId}/hqdefault.jpg",
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
@@ -164,9 +182,9 @@ private fun DownloadRow(item: DownloadItem, onPlay: (Long) -> Unit, onRemove: ()
                 Text(
                     status,
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (item.status == DownloadManager.STATUS_SUCCESSFUL) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (item.complete) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                if (item.status == DownloadManager.STATUS_RUNNING || item.status == DownloadManager.STATUS_PENDING || item.status == DownloadManager.STATUS_PAUSED) {
+                if (item.status == DownloadStatus.RUNNING || item.status == DownloadStatus.QUEUED) {
                     LinearProgressIndicator(
                         progress = { item.progress },
                         modifier = Modifier.fillMaxWidth().padding(top = 2.dp).clip(CircleShape),
@@ -181,7 +199,7 @@ private fun DownloadRow(item: DownloadItem, onPlay: (Long) -> Unit, onRemove: ()
                 }
                 if (item.complete) {
                     FilledTonalButton(
-                        onClick = { onPlay(item.id) },
+                        onClick = { onPlay(item.videoId) },
                         modifier = Modifier.height(36.dp).padding(top = 2.dp),
                         shape = CircleShape,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
@@ -193,6 +211,11 @@ private fun DownloadRow(item: DownloadItem, onPlay: (Long) -> Unit, onRemove: ()
                         Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                         Text("Play offline", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 4.dp))
                     }
+                }
+            }
+            if (item.status == DownloadStatus.FAILED) {
+                IconButton(onClick = onRetry, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Default.Refresh, contentDescription = "Retry download", modifier = Modifier.size(20.dp))
                 }
             }
             IconButton(onClick = onRemove, modifier = Modifier.size(36.dp)) {

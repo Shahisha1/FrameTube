@@ -45,8 +45,8 @@ fun LibraryScreen(
     onOpenVideo: (String) -> Unit,
     onOpenChannel: (String) -> Unit,
     onOpenPlaylist: (String) -> Unit,
-    onPlayDownload: (Long) -> Unit,
-    onImport: () -> Unit
+    onPlayDownload: (String) -> Unit,
+    onSearch: () -> Unit
 ) {
     var section by remember { mutableStateOf(LibrarySection.HISTORY) }
     Column(Modifier.fillMaxSize()) {
@@ -96,12 +96,12 @@ fun LibraryScreen(
                     repository = repository,
                     metadataProvider = metadataProvider,
                     onOpenVideo = onOpenVideo,
-                    onImport = onImport
+                    onSearch = onSearch
                 )
-                LibrarySection.PLAYLISTS -> PlaylistsScreen(vm, onOpenPlaylist, onImport)
-                LibrarySection.LIKED -> LikedScreen(vm, onOpenVideo, onImport)
+                LibrarySection.PLAYLISTS -> PlaylistsScreen(vm, onOpenPlaylist, onSearch)
+                LibrarySection.LIKED -> LikedScreen(vm, onOpenVideo, onSearch)
                 LibrarySection.DOWNLOADS -> DownloadsScreen(downloads, onPlayDownload)
-                LibrarySection.CHANNELS -> ChannelsScreen(vm, onImport, onOpenChannel)
+                LibrarySection.CHANNELS -> ChannelsScreen(vm, onSearch, onOpenChannel)
             }
         }
     }

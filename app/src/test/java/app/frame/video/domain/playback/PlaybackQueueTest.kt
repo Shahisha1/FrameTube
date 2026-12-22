@@ -96,4 +96,13 @@ class PlaybackCompletionPolicyTest {
         assertTrue(PlaybackCompletionPolicy.shouldAdvance(PlaybackQueueMode.SHORTS, false, PlaybackRepeatMode.ONE))
         assertFalse(PlaybackCompletionPolicy.shouldAdvance(PlaybackQueueMode.AUTOPLAY, false, PlaybackRepeatMode.OFF))
     }
+
+    @Test fun insertAfterCurrentKeepsCurrentAndMovesExistingItems() {
+        val queue = PlaybackQueue()
+        fun entry(id: String) = PlaybackQueueEntry(id, id)
+        queue.replace(listOf(entry("a"), entry("b"), entry("c")), startIndex = 1)
+        val result = queue.insertAfterCurrent(listOf(entry("a"), entry("d")))
+        assertEquals(listOf("b", "a", "d", "c"), result.entries.map { it.videoId })
+        assertEquals("b", result.current?.videoId)
+    }
 }

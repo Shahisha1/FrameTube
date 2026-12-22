@@ -68,6 +68,8 @@ class PlaybackSession(
     private val appContext = context.applicationContext
 
     private val queue = PlaybackQueue()
+    // Videos the user queued by hand. They survive the queue being rebuilt when another video is opened.
+    private val userQueued = LinkedHashMap<String, PlaybackQueueEntry>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _state = MutableStateFlow(PlaybackSessionState())
     val state: StateFlow<PlaybackSessionState> = _state.asStateFlow()
@@ -138,7 +140,29 @@ class PlaybackSession(
         startIndex: Int = 0
     ) {
         queue.replace(entries, startIndex, mode)
+        keepUserQueued()
         publish()
+    }
+
+    fun addToQueue(entry: PlaybackQueueEntry, playNext: Boolean = false) {
+        if (entry.videoId == queue.snapshot().current?.videoId) return
+        userQueued.remove(entry.videoId)
+        if (playNext) {
+            val later = userQueued.values.toList()
+            userQueued.clear()
+            userQueued[entry.videoId] = entry
+            later.forEach { userQueued[it.videoId] = it }
+        } else userQueued[entry.videoId] = entry
+        keepUserQueued()
+        queue.snapshot().current?.let(::prefetchNext)
+        publish()
+    }
+
+    private fun keepUserQueued() {
+        val snapshot = queue.snapshot()
+        if (snapshot.mode == PlaybackQueueMode.SHORTS) return
+        snapshot.current?.let { userQueued.remove(it.videoId) }
+        queue.insertAfterCurrent(userQueued.values.toList())
     }
 
     fun playSingle(entry: PlaybackQueueEntry, source: PlaybackResolution.Ready, positionMs: Long = 0L) {
@@ -157,6 +181,7 @@ class PlaybackSession(
             queue.replace(listOf(entry), 0, PlaybackQueueMode.SINGLE)
             entry
         }
+        keepUserQueued()
         applyResolved(selected, source, positionMs)
     }
 
@@ -168,6 +193,7 @@ class PlaybackSession(
 
     fun removeFromQueue(index: Int) {
         val before = queue.snapshot()
+        before.entries.getOrNull(index)?.let { userQueued.remove(it.videoId) }
         val updated = queue.removeAt(index)
         if (before.current?.videoId != updated.current?.videoId && updated.current != null) {
             requestQueueEntry(updated.current!!)
@@ -264,6 +290,7 @@ class PlaybackSession(
     }
 
     fun clearQueue() {
+        userQueued.clear()
         queue.clear()
         cancelSleepTimer()
         player.stop()
@@ -409,6 +436,7 @@ class PlaybackSession(
         source: PlaybackResolution.Ready,
         positionMs: Long
     ) {
+        userQueued.remove(entry.videoId)
         resetRecovery(entry.videoId)
         val current = player.currentMediaItem
         val sameSource = current?.mediaId == entry.videoId &&

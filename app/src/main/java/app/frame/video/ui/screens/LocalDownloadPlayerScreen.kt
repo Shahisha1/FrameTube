@@ -31,27 +31,44 @@ import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import app.frame.video.data.download.DownloadStore
+import app.frame.video.data.download.DownloadItem
+import android.net.Uri
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.exoplayer.source.MergingMediaSource
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Composable
-fun LocalDownloadPlayerScreen(downloadId: Long, store: DownloadStore, onBack: () -> Unit) {
+fun LocalDownloadPlayerScreen(videoId: String, store: DownloadStore, onBack: () -> Unit) {
     val context = LocalContext.current
-    val uri by produceState<android.net.Uri?>(initialValue = null, downloadId) {
-        value = withContext(Dispatchers.IO) { store.uri(downloadId) }
+    val item by produceState<DownloadItem?>(initialValue = null, videoId) {
+        value = withContext(Dispatchers.IO) { store.item(videoId) }
     }
-    if (uri == null) {
+    if (item?.complete != true) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text("This file is not ready yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         return
     }
-    val player = remember(uri) {
-        ExoPlayer.Builder(context).build().apply {
-            setMediaItem(MediaItem.fromUri(uri!!))
-            prepare()
-            playWhenReady = true
-        }
+    val player = remember(videoId) {
+        ExoPlayer.Builder(context)
+            .setAudioAttributes(
+                AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
+                true
+            )
+            .build().apply {
+                val sources = ProgressiveMediaSource.Factory(DefaultDataSource.Factory(context))
+                fun source(file: File) = sources.createMediaSource(MediaItem.fromUri(Uri.fromFile(file)))
+                val video = source(store.videoFile(videoId))
+                val audio = store.audioFile(videoId)
+                setMediaSource(if (audio.exists()) MergingMediaSource(video, source(audio)) else video)
+                prepare()
+                playWhenReady = true
+            }
     }
     DisposableEffect(player) { onDispose { player.release() } }
     Column(

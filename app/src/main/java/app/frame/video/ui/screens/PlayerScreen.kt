@@ -3,7 +3,6 @@ package app.frame.video.ui.screens
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
-import android.widget.Toast
 import android.media.AudioManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -135,6 +134,12 @@ import app.frame.video.ui.components.CommentsSheet
 import app.frame.video.ui.components.CommentsSummary
 import app.frame.video.ui.components.RelatedVideoRow
 import app.frame.video.ui.components.WatchHeader
+import app.frame.video.ui.components.FrameMenu
+import app.frame.video.ui.components.FrameMenuItem
+import app.frame.video.ui.components.VideoMenuEntries
+import app.frame.video.ui.components.startDownload
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
 import app.frame.video.ui.components.formatDisplayDate
 import app.frame.video.ui.viewmodel.PlayerUiState
 import app.frame.video.ui.viewmodel.PlayerViewModel
@@ -174,6 +179,7 @@ fun PlayerScreen(
     var showPlaylistPicker by remember(videoId) { mutableStateOf(false) }
     var showComments by remember(videoId) { mutableStateOf(false) }
     var showQueue by remember(videoId) { mutableStateOf(false) }
+    var showMoreMenu by remember(videoId) { mutableStateOf(false) }
     val liked by remember(videoId) { library.observeIsLiked(videoId) }.collectAsStateWithLifecycle(initialValue = false)
     var fullscreen by remember(videoId) { mutableStateOf(false) }
     val deArrowEnabled by preferences.deArrowEnabled.collectAsStateWithLifecycle(initialValue = false)
@@ -546,20 +552,8 @@ fun PlayerScreen(
                     border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                 ) {
                     TextButton(
-                        enabled = state is PlayerUiState.Ready,
                         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
-                        onClick = {
-                            scope.launch {
-                                try {
-                                    downloadStore.enqueueVideo(videoId, videoTitle)
-                                    Toast.makeText(context, "Added to FrameTube downloads", Toast.LENGTH_SHORT).show()
-                                } catch (cancelled: CancellationException) {
-                                    throw cancelled
-                                } catch (error: Exception) {
-                                    Toast.makeText(context, error.message ?: "No offline-ready stream is available for this video.", Toast.LENGTH_LONG).show()
-                                }
-                            }
-                        }
+                        onClick = { scope.launch { startDownload(context, downloadStore, videoId, videoTitle) } }
                     ) {
                         Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(20.dp))
                         Text("Download", modifier = Modifier.padding(start = 4.dp))
@@ -571,11 +565,16 @@ fun PlayerScreen(
                     border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                 ) {
                     TextButton(
-                        onClick = onOpenSettings,
+                        onClick = { showMoreMenu = true },
                         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)
                     ) {
                         Icon(Icons.Default.Settings, contentDescription = null, modifier = Modifier.size(20.dp))
                         Text("More", modifier = Modifier.padding(start = 4.dp))
+                    }
+                    FrameMenu(showMoreMenu, { showMoreMenu = false }) {
+                        VideoMenuEntries(videoId, videoTitle, metadata?.thumbnailUrl, { showMoreMenu = false }) { showPlaylistPicker = true }
+                        FrameMenuItem("Settings", Icons.Default.Settings) { showMoreMenu = false; onOpenSettings() }
+                    }
                     }
                 }
             }
@@ -758,7 +757,7 @@ private fun ExoSurface(
         }
     }
 
-    val sponsorBlockEnabled by preferences.sponsorBlockEnabled.collectAsStateWithLifecycle(initialValue = false)
+    val sponsorBlockEnabled by preferences.sponsorBlockEnabled.collectAsStateWithLifecycle(initialValue = true)
     val sponsorBlockCategories by preferences.sponsorBlockCategories.collectAsStateWithLifecycle(initialValue = FramePreferences.DEFAULT_SPONSORBLOCK_CATEGORIES)
     val sponsorSegments = remember(player) { mutableStateListOf<SponsorSegment>() }
     val skippedStarts = remember(player) { mutableSetOf<Long>() }
@@ -1034,6 +1033,7 @@ private fun ExoSurface(
             enter = fadeIn(animationSpec = tween(140)),
             exit = fadeOut(animationSpec = tween(110))
         ) {
+            Box(Modifier.fillMaxSize()) {
             Box(
                 Modifier.fillMaxSize().background(
                     Brush.verticalGradient(
@@ -1115,7 +1115,11 @@ private fun ExoSurface(
                     )
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(formatPlayerTime(positionMs), color = Color.White, style = MaterialTheme.typography.labelSmall)
+                    Text(
+                        "${formatPlayerTime(positionMs)} / ${formatPlayerTime(durationMs)}",
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelMedium
+                    )
                     Spacer(Modifier.weight(1f))
                     TextButton(
                         onClick = {
@@ -1126,8 +1130,15 @@ private fun ExoSurface(
                     ) {
                         Text(PlaybackSpeed.label(savedSpeed), color = Color.White)
                     }
-                    Text(formatPlayerTime(durationMs), color = Color.White, style = MaterialTheme.typography.labelSmall)
+                    IconButton(onClick = { setFullscreen(!fullscreen) }) {
+                        Icon(
+                            if (fullscreen) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
+                            contentDescription = if (fullscreen) "Exit full screen" else "Full screen",
+                            tint = Color.White
+                        )
+                    }
                 }
+            }
             }
         }
         dragHint?.let { hint ->
@@ -1143,7 +1154,7 @@ private fun ExoSurface(
         if (skipNotice != null && !isInPip) {
             Text(
                 skipNotice.orEmpty(),
-                modifier = Modifier.align(Alignment.TopStart).padding(10.dp)
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 60.dp)
                     .background(Color.Black.copy(alpha = 0.58f), RoundedCornerShape(4.dp))
                     .padding(horizontal = 8.dp, vertical = 5.dp),
                 color = Color.White,

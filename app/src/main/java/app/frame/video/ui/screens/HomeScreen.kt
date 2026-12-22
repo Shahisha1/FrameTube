@@ -1,6 +1,5 @@
 package app.frame.video.ui.screens
 
-import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -25,9 +24,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -49,7 +45,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -59,6 +54,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import app.frame.video.domain.provider.VideoMetadataResult
 import app.frame.video.ui.components.FrameFilterChip
+import app.frame.video.ui.components.VideoMenuButton
 import app.frame.video.ui.viewmodel.DiscoveryViewModel
 import app.frame.video.ui.viewmodel.LibraryViewModel
 import coil.compose.AsyncImage
@@ -84,7 +80,6 @@ private fun compactVideoCount(value: Long): String = when {
 fun HomeScreen(
     vm: LibraryViewModel,
     discovery: DiscoveryViewModel,
-    onOpenImport: () -> Unit,
     onOpenChannels: () -> Unit,
     onOpenSearch: () -> Unit,
     onExploreTopic: (String) -> Unit,
@@ -445,8 +440,6 @@ fun HomeVideoItem(
     metadataLine: String? = null,
     onClick: () -> Unit
 ) {
-    val context = LocalContext.current
-    var menuExpanded by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp)) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(16f / 9f)
@@ -522,35 +515,7 @@ fun HomeVideoItem(
                     )
                 }
             }
-            Box {
-                IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Default.MoreVert, contentDescription = "Video options")
-                }
-                DropdownMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = { menuExpanded = false },
-                    shape = RoundedCornerShape(20.dp),
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    tonalElevation = 0.dp,
-                    shadowElevation = 8.dp
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("Open video") },
-                        onClick = { menuExpanded = false; onClick() }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Share") },
-                        onClick = {
-                            menuExpanded = false
-                            val intent = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_TEXT, "https://www.youtube.com/watch?v=$videoId")
-                            }
-                            context.startActivity(Intent.createChooser(intent, "Share video"))
-                        }
-                    )
-                }
-            }
+            VideoMenuButton(videoId, title, thumbnail)
         }
     }
 }

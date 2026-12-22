@@ -162,6 +162,7 @@ fun RelatedVideoRow(
                 )
             }
         }
+        VideoMenuButton(video.videoId, video.title ?: "Untitled video", video.thumbnailUrl)
     }
 }
 

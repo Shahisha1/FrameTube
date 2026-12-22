@@ -336,6 +336,7 @@ data class SubscriptionFeedUiState(
     val shortsVideos: List<VideoMetadataResult> = emptyList(),
     val shortsLoading: Boolean = false,
     val shortsError: String? = null,
+    val shortsLoadingMore: Boolean = false,
     val topicQueries: List<String> = emptyList(),
     val topicVideos: Map<String, List<VideoMetadataResult>> = emptyMap(),
     val topicNextTokens: Map<String, String> = emptyMap(),
@@ -368,6 +369,14 @@ class DiscoveryViewModel(
     private var discoveryLoadJob: Job? = null
     private var discoveryMoreJob: Job? = null
     private var shortsLoadJob: Job? = null
+    private var shortsMoreJob: Job? = null
+    // Each entry is a search and the page to fetch next. Used entries go to the back, so the feed keeps going.
+    private val shortsSources = ArrayDeque<Pair<String, String?>>(
+        listOf(
+            "funny shorts", "music shorts", "gaming shorts", "sports shorts", "food shorts",
+            "tech shorts", "travel shorts", "comedy shorts", "dance shorts", "animal shorts"
+        ).map { it to null }
+    )
     private var topicLoadJob: Job? = null
     private var topicMoreJob: Job? = null
     private var topicRequestGeneration = 0
@@ -732,6 +741,36 @@ class DiscoveryViewModel(
             shortsError = null
         )
         if (shorts.isEmpty()) startFallbackShorts()
+    }
+
+    fun loadMoreShorts() {
+        if (_state.value.shortsVideos.isEmpty() || shortsMoreJob?.isActive == true) return
+        shortsMoreJob = viewModelScope.launch {
+            _state.value = _state.value.copy(shortsLoadingMore = true)
+            try {
+                var added = false
+                var rounds = 0
+                while (!added && rounds++ < 3) {
+                    val (query, token) = shortsSources.removeFirst()
+                    val result = withTimeoutOrNull(15_000) {
+                        videoProvider.searchVideos(query, pageToken = token, contentFilter = "shorts")
+                    }
+                    shortsSources.addLast(query to result?.nextPageToken)
+                    val known = _state.value.shortsVideos.mapTo(mutableSetOf()) { it.videoId }
+                    val fresh = result?.items.orEmpty().filter { known.add(it.videoId) }
+                    if (fresh.isNotEmpty()) {
+                        _state.value = _state.value.copy(shortsVideos = _state.value.shortsVideos + fresh)
+                        added = true
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // The Shorts already loaded stay usable; the next swipe tries again.
+            } finally {
+                _state.value = _state.value.copy(shortsLoadingMore = false)
+            }
+        }
     }
 
     /**
