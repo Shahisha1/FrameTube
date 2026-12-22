@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -133,6 +135,7 @@ import app.frame.video.ui.components.CommentsSheet
 import app.frame.video.ui.components.CommentsSummary
 import app.frame.video.ui.components.RelatedVideoRow
 import app.frame.video.ui.components.WatchHeader
+import app.frame.video.ui.components.formatDisplayDate
 import app.frame.video.ui.viewmodel.PlayerUiState
 import app.frame.video.ui.viewmodel.PlayerViewModel
 import coil.compose.AsyncImage
@@ -199,7 +202,7 @@ fun PlayerScreen(
     val metadataLine = metadata?.let { info ->
         listOfNotNull(
             info.viewCount?.takeIf { it >= 0L }?.let { "${compactVideoCount(it)} views" },
-            info.textualUploadDate?.takeIf { it.isNotBlank() }
+            formatDisplayDate(info.textualUploadDate)
         ).joinToString(" · ")
     }?.takeIf { it.isNotBlank() }
     val chapters = remember(metadata?.description, metadata?.durationSeconds) {
@@ -292,14 +295,16 @@ fun PlayerScreen(
     }
 
     Column(
-        Modifier.fillMaxSize().then(if (isInPip || fullscreen) Modifier else Modifier.verticalScroll(rememberScrollState())),
+        Modifier.fillMaxSize()
+            .then(if (isInPip || fullscreen) Modifier else Modifier.statusBarsPadding().navigationBarsPadding())
+            .then(if (isInPip || fullscreen) Modifier else Modifier.verticalScroll(rememberScrollState())),
         verticalArrangement = Arrangement.spacedBy(0.dp)
     ) {
         when (val s = state) {
             PlayerUiState.Loading -> Card(
                 modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
                 shape = RoundedCornerShape(0.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
             ) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -317,24 +322,25 @@ fun PlayerScreen(
                 onPipEligibleChanged = onPipEligibleChanged
             )
             is PlayerUiState.Failed -> Card(
-                modifier = Modifier.fillMaxWidth().padding(12.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
             ) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Video unavailable", style = MaterialTheme.typography.titleLarge)
-                    Text(s.message, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Button(onClick = vm::load) { Text("Try again") }
+                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Video unavailable", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(s.message, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                    Button(onClick = vm::load, shape = CircleShape, modifier = Modifier.height(44.dp)) { Text("Try again") }
                 }
             }
         }
 
         if (!isInPip && !fullscreen) Column(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             if (sessionState.currentVideoId == videoId && sessionState.error != null) {
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.errorContainer
                 ) {
                     Row(
@@ -416,11 +422,12 @@ fun PlayerScreen(
                                 } catch (_: Exception) { }
                             }
                         },
+                        shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (subscribed) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.onSurface,
-                            contentColor = if (subscribed) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.background
+                            containerColor = if (subscribed) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.primary,
+                            contentColor = if (subscribed) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onPrimary
                         ),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 18.dp, vertical = 8.dp)
                     ) {
                         Text(if (subscribed) "Subscribed" else "Subscribe")
                     }
@@ -453,8 +460,8 @@ fun PlayerScreen(
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconToggleButton(
@@ -504,20 +511,25 @@ fun PlayerScreen(
                 }
                 Surface(
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                 ) {
-                    TextButton(onClick = { showPlaylistPicker = true }) {
+                    TextButton(
+                        onClick = { showPlaylistPicker = true },
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)
+                    ) {
                         Icon(Icons.Default.PlaylistAdd, contentDescription = null, modifier = Modifier.size(20.dp))
                         Text("Save", modifier = Modifier.padding(start = 4.dp))
                     }
                 }
                 Surface(
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                 ) {
-                    TextButton(onClick = {
+                    TextButton(
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+                        onClick = {
                         val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
                             type = "text/plain"
                             putExtra(android.content.Intent.EXTRA_TEXT, "https://www.youtube.com/watch?v=$videoId")
@@ -530,11 +542,12 @@ fun PlayerScreen(
                 }
                 Surface(
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                 ) {
                     TextButton(
                         enabled = state is PlayerUiState.Ready,
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
                         onClick = {
                             scope.launch {
                                 try {
@@ -554,10 +567,13 @@ fun PlayerScreen(
                 }
                 Surface(
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                 ) {
-                    TextButton(onClick = onOpenSettings) {
+                    TextButton(
+                        onClick = onOpenSettings,
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)
+                    ) {
                         Icon(Icons.Default.Settings, contentDescription = null, modifier = Modifier.size(20.dp))
                         Text("More", modifier = Modifier.padding(start = 4.dp))
                     }
@@ -565,28 +581,32 @@ fun PlayerScreen(
             }
 
             if (sessionState.queue.entries.size > 1) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Row(
-                    Modifier.fillMaxWidth().padding(top = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("Up next", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        Text(upcomingVideo?.title ?: "End of queue", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
-                    }
-                    TextButton(onClick = { showQueue = true }) { Text("Queue · ${sessionState.queue.entries.size}") }
-                    IconButton(onClick = session::playPrevious, enabled = sessionState.queue.hasPrevious) {
-                        Icon(Icons.Default.SkipPrevious, contentDescription = "Play previous video")
-                    }
-                    IconButton(onClick = session::playNext, enabled = sessionState.queue.hasNext) {
-                        Icon(Icons.Default.SkipNext, contentDescription = "Play next video")
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("Up next", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text(upcomingVideo?.title ?: "End of queue", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        }
+                        TextButton(onClick = { showQueue = true }) { Text("Queue · ${sessionState.queue.entries.size}") }
+                        IconButton(onClick = session::playPrevious, enabled = sessionState.queue.hasPrevious) {
+                            Icon(Icons.Default.SkipPrevious, contentDescription = "Play previous video")
+                        }
+                        IconButton(onClick = session::playNext, enabled = sessionState.queue.hasNext) {
+                            Icon(Icons.Default.SkipNext, contentDescription = "Play next video")
+                        }
                     }
                 }
             }
 
             if (chapters.isNotEmpty()) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 ChapterList(chapters) { chapter ->
                     val target = chapter.startSeconds * 1_000L
                     session.seekTo(target)
@@ -594,7 +614,6 @@ fun PlayerScreen(
                 }
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             CommentsSummary(
                 comments = comments,
                 totalCount = commentTotal,
@@ -605,8 +624,12 @@ fun PlayerScreen(
 
             val related = metadata?.relatedVideos.orEmpty()
             if (related.isNotEmpty()) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Text("Related videos", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Related videos",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
+                )
                 related.forEach { video ->
                     key(video.videoId) {
                         RelatedVideoRow(video = video, onClick = { onOpenRelated(video.videoId) })
@@ -664,7 +687,7 @@ fun PlayerScreen(
                                     model = entry.thumbnailUrl,
                                     contentDescription = null,
                                     contentScale = ContentScale.Crop,
-                                    modifier = Modifier.size(width = 76.dp, height = 44.dp).clip(RoundedCornerShape(6.dp))
+                                    modifier = Modifier.size(width = 76.dp, height = 44.dp).clip(RoundedCornerShape(12.dp))
                                 )
                             }
                             Column(Modifier.weight(1f)) {

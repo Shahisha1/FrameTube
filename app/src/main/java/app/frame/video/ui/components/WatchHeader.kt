@@ -1,5 +1,6 @@
 package app.frame.video.ui.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -24,11 +26,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.background
 import app.frame.video.domain.provider.VideoMetadataResult
 
 /** Title, metadata and an expandable description on the watch page. */
@@ -38,10 +40,10 @@ fun WatchHeader(
     metadataLine: String?,
     description: String?
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
         Text(
             title,
-            style = MaterialTheme.typography.titleLarge,
+            style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold
         )
         if (!metadataLine.isNullOrBlank()) {
@@ -55,22 +57,30 @@ fun WatchHeader(
         if (cleanDescription.isNotEmpty()) {
             var expanded by remember(cleanDescription) { mutableStateOf(false) }
             var hasOverflow by remember(cleanDescription) { mutableStateOf(false) }
-            Text(
-                cleanDescription,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = if (expanded) Int.MAX_VALUE else 2,
-                overflow = TextOverflow.Ellipsis,
-                onTextLayout = { result ->
-                    if (!expanded) hasOverflow = result.hasVisualOverflow
-                }
-            )
-            if (expanded || hasOverflow) {
-                TextButton(
-                    onClick = { expanded = !expanded },
-                    modifier = Modifier.padding(top = 0.dp)
-                ) {
-                    Text(if (expanded) "Show less" else "…more")
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow
+            ) {
+                Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 2.dp)) {
+                    Text(
+                        cleanDescription,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = if (expanded) Int.MAX_VALUE else 3,
+                        overflow = TextOverflow.Ellipsis,
+                        onTextLayout = { result ->
+                            if (!expanded) hasOverflow = result.hasVisualOverflow
+                        }
+                    )
+                    if (expanded || hasOverflow) {
+                        TextButton(
+                            onClick = { expanded = !expanded },
+                            modifier = Modifier.padding(top = 0.dp)
+                        ) {
+                            Text(if (expanded) "Show less" else "Show more")
+                        }
+                    }
                 }
             }
         }
@@ -85,13 +95,14 @@ fun RelatedVideoRow(
 ) {
     Row(
         Modifier.fillMaxWidth().clickable(onClickLabel = "Play related video", onClick = onClick)
-            .padding(vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(vertical = 7.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.Top
     ) {
         Box(
-            Modifier.width(144.dp).aspectRatio(16f / 9f)
-                .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(10.dp))
+            Modifier.width(150.dp).aspectRatio(16f / 9f)
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
         ) {
             if (!video.thumbnailUrl.isNullOrBlank()) {
                 VideoThumbnail(video.thumbnailUrl, Modifier.fillMaxSize())
@@ -111,20 +122,20 @@ fun RelatedVideoRow(
                 }
                 Text(
                     label,
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(3.dp)
-                        .background(Color.Black.copy(alpha = 0.82f), RoundedCornerShape(2.dp))
-                        .padding(horizontal = 4.dp, vertical = 1.dp),
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp)
+                        .background(Color.Black.copy(alpha = 0.8f), RoundedCornerShape(7.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
                     color = Color.White,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold
                 )
             }
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Column(Modifier.weight(1f).padding(top = 1.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 video.title?.takeIf { it.isNotBlank() } ?: "Untitled video",
                 style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
+                fontWeight = FontWeight.SemiBold,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
@@ -139,7 +150,7 @@ fun RelatedVideoRow(
             }
             val meta = listOfNotNull(
                 video.viewCount?.takeIf { it >= 0L }?.let { "${compactRelatedCount(it)} views" },
-                video.textualUploadDate?.takeIf { it.isNotBlank() }
+                formatDisplayDate(video.textualUploadDate)
             ).joinToString(" · ")
             if (meta.isNotBlank()) {
                 Text(

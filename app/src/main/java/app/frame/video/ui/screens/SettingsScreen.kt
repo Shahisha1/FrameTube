@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -28,9 +30,10 @@ import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -44,10 +47,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import app.frame.video.core.datastore.PipedConfig
 import app.frame.video.core.provider.piped.PipedApi
+import app.frame.video.ui.components.FrameFilterChip
 
 private val sponsorCategories = listOf(
     "sponsor" to "Sponsor", "selfpromo" to "Self-promotion",
@@ -110,7 +115,7 @@ fun SettingsScreen(
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         SettingsSection("Appearance", "Frame's look and color behavior", Icons.Default.Settings) {
             SettingSwitch("Dark theme", "Use Frame's ink surfaces and warm ember accent.", darkTheme, onCheckedChange = onToggleTheme)
@@ -130,10 +135,10 @@ fun SettingsScreen(
             )
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("red" to "Red", "blue" to "Blue", "violet" to "Violet", "green" to "Green").forEach { (key, label) ->
-                    FilterChip(
+                    FrameFilterChip(
+                        label = label,
                         selected = accentPalette == key,
                         onClick = { onSetAccentPalette(key) },
-                        label = { Text(label) },
                         enabled = !(dynamicColor && supportsDynamicColor)
                     )
                 }
@@ -144,6 +149,7 @@ fun SettingsScreen(
             val countries = listOf("NP" to "Nepal", "IN" to "India", "BD" to "Bangladesh", "US" to "United States", "GB" to "United Kingdom", "AU" to "Australia", "CA" to "Canada", "JP" to "Japan", "KR" to "South Korea", "DE" to "Germany", "FR" to "France", "BR" to "Brazil", "ID" to "Indonesia", "PH" to "Philippines", "LK" to "Sri Lanka", "PK" to "Pakistan")
             val selectedName = countries.firstOrNull { it.first == contentCountry }?.second ?: contentCountry
             ListItem(
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 headlineContent = { Text(selectedName) },
                 supportingContent = { Text("Used by NewPipe when requesting public discovery results. This stays on your device.") },
                 trailingContent = { TextButton(onClick = { showCountryPicker = true }) { Text("Change") } }
@@ -168,7 +174,8 @@ fun SettingsScreen(
             Text("Changes apply to the next video lookup.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 sponsorCategories.forEach { (key, label) ->
-                    FilterChip(
+                    FrameFilterChip(
+                        label = label,
                         selected = key in sponsorBlockCategories,
                         onClick = {
                             val next = sponsorBlockCategories.toMutableSet().apply {
@@ -176,7 +183,6 @@ fun SettingsScreen(
                             }
                             onSetSponsorBlock(sponsorBlockEnabled, next)
                         },
-                        label = { Text(label) },
                         enabled = sponsorBlockEnabled
                     )
                 }
@@ -236,7 +242,11 @@ fun SettingsScreen(
                 minLines = 2,
                 maxLines = 3
             )
-            OutlinedButton(onClick = { onSetFeedQuality(hideShorts, keywordText, maxPerChannel) }, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(
+                onClick = { onSetFeedQuality(hideShorts, keywordText, maxPerChannel) },
+                modifier = Modifier.fillMaxWidth().height(46.dp),
+                shape = CircleShape
+            ) {
                 Text("Save feed filters")
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -244,10 +254,10 @@ fun SettingsScreen(
             Text("Limit repeated uploads from one channel in the home feed.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(1, 2, 3, 5).forEach { limit ->
-                    FilterChip(
+                    FrameFilterChip(
+                        label = limit.toString(),
                         selected = maxPerChannel == limit,
-                        onClick = { onSetFeedQuality(hideShorts, keywordText, limit) },
-                        label = { Text(limit.toString()) }
+                        onClick = { onSetFeedQuality(hideShorts, keywordText, limit) }
                     )
                 }
             }
@@ -271,24 +281,26 @@ fun SettingsScreen(
                 )
             }
             if (piped.enabled && urlText != piped.instanceUrl && urlValid) {
-                OutlinedButton(onClick = { onSetPiped(true, urlText) }) { Text("Save address") }
+                OutlinedButton(onClick = { onSetPiped(true, urlText) }, shape = CircleShape) { Text("Save address") }
             }
         }
 
         SettingsSection("Your library", "Your saved activity stays on this device", Icons.Default.VideoLibrary) {
             ListItem(
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 headlineContent = { Text("Import Google Takeout") },
                 supportingContent = { Text("Review an archive before anything is saved.") },
                 trailingContent = { TextButton(onClick = onImport) { Text("Open") } }
             )
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             ListItem(
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 headlineContent = { Text("Delete library data") },
                 supportingContent = { Text("Remove subscriptions, playlists, history and import reports.") },
-                trailingContent = { TextButton(onClick = { showDelete = true }) { Text("Delete") } }
+                trailingContent = { TextButton(onClick = { showDelete = true }) { Text("Delete", color = MaterialTheme.colorScheme.error) } }
             )
         }
-        Text("FrameTube · Independent video client", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("FrameTube · Independent video client", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = androidx.compose.ui.Modifier.padding(start = 4.dp, top = 4.dp, bottom = 12.dp))
     }
 
     if (showCountryPicker) AlertDialog(
@@ -331,7 +343,7 @@ fun SettingsScreen(
         onDismissRequest = { showDelete = false },
         title = { Text("Delete all library data?") },
         text = { Text("Subscriptions, playlists, watch history, searches and import reports will be removed from this device. This can't be undone.") },
-        confirmButton = { Button(onClick = { showDelete = false; onDeleteData() }) { Text("Delete") } },
+        confirmButton = { Button(onClick = { showDelete = false; onDeleteData() }, shape = CircleShape, colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError)) { Text("Delete") } },
         dismissButton = { TextButton(onClick = { showDelete = false }) { Text("Cancel") } }
     )
 }
@@ -345,26 +357,32 @@ private fun SettingsSection(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.34f)
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
             Modifier.fillMaxWidth().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
             ) {
-                Icon(
-                    icon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(22.dp)
-                )
+                Surface(
+                    modifier = Modifier.size(38.dp),
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer
+                ) {
+                    Icon(
+                        icon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(9.dp)
+                    )
+                }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                     Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -381,7 +399,7 @@ private fun SettingSwitch(
     enabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit
 ) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
             Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

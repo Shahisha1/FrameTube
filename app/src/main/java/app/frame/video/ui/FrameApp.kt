@@ -1,7 +1,5 @@
 package app.frame.video.ui
 
-import androidx.compose.material3.FloatingActionButtonDefaults
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
@@ -11,6 +9,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -41,22 +43,30 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.core.view.WindowCompat
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -94,6 +104,10 @@ import app.frame.video.ui.viewmodel.LibraryViewModel
 import app.frame.video.ui.viewmodel.PlayerViewModel
 import app.frame.video.ui.viewmodel.SearchViewModel
 import app.frame.video.ui.viewmodel.DiscoveryViewModel
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.material3.Surface
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -153,8 +167,17 @@ fun FrameApp(
     val isSearchDestination = destination?.hierarchy?.any { it.route == Routes.SEARCH } == true
     val isWatchDestination = destination?.hierarchy?.any { it.route == Routes.PLAYER || it.route == Routes.DETAILS || it.route == Routes.LOCAL_PLAYER } == true
     val isRootDestination = items.any { item -> destination?.hierarchy?.any { it.route == item.route } == true }
-    val showNavigation = !isWatchDestination
+    val showNavigation = !isWatchDestination && !isShortsDestination
     val sessionState by container.playbackSession.state.collectAsStateWithLifecycle()
+    val view = LocalView.current
+    SideEffect {
+        val window = (context as? android.app.Activity)?.window ?: return@SideEffect
+        val darkBars = darkTheme || isShortsDestination
+        WindowCompat.getInsetsController(window, view).apply {
+            isAppearanceLightStatusBars = !darkBars
+            isAppearanceLightNavigationBars = !darkBars
+        }
+    }
     val openVideo = { id: String -> nav.navigate(Routes.player(id)) }
     val openImport = { nav.navigate(Routes.IMPORT) }
     val openSearch = { nav.navigate(Routes.SEARCH) }
@@ -162,57 +185,83 @@ fun FrameApp(
     val showMiniPlayer = !isInPip && !isWatchDestination && !isShortsDestination && miniEntry != null
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = if (isShortsDestination) Color.Black else MaterialTheme.colorScheme.background,
+        contentWindowInsets = if (isShortsDestination) androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0) else androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
         topBar = {
-            if (!isShortsDestination && !isSearchDestination && !isWatchDestination) TopAppBar(
-                navigationIcon = {
+            if (!isShortsDestination && !isSearchDestination && !isWatchDestination) {
+                Row(
+                    Modifier.fillMaxWidth().statusBarsPadding()
+                        .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     if (!isRootDestination) {
-                        IconButton(onClick = { nav.popBackStack() }) {
-                            Icon(Icons.Default.ArrowBack, contentDescription = "Back")
-                        }
-                    }
-                },
-                title = {
-                    if (isRootDestination) {
-                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                            Text("frame", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurface, letterSpacing = (-0.8).sp)
-                            Text("tube", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, letterSpacing = (-0.8).sp)
-                        }
-                    } else {
-                        Text(
-                            when (destination?.route) {
-                                Routes.CHANNEL -> "Channel"
-                                Routes.PLAYLIST -> "Playlist"
-                                Routes.PLAYLISTS -> "Playlists"
-                                Routes.HISTORY -> "History"
-                                Routes.LIKED -> "Liked videos"
-                                Routes.DOWNLOADS -> "Downloads"
-                                Routes.SETTINGS -> "Settings"
-                                Routes.IMPORT -> "Import"
-                                else -> "FrameTube"
-                            },
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.SemiBold
+                        FloatingIconButton(
+                            icon = Icons.Default.ArrowBack,
+                            description = "Back",
+                            onClick = { nav.popBackStack() }
                         )
                     }
-                },
-                actions = {
-                    IconButton(onClick = { nav.navigate(Routes.DOWNLOADS) }) {
-                        Icon(Icons.Default.Download, contentDescription = "Downloads")
+                    Surface(
+                        modifier = Modifier.weight(1f).height(48.dp),
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        shadowElevation = 3.dp
+                    ) {
+                        Row(
+                            Modifier.fillMaxSize().padding(horizontal = 20.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (isRootDestination) {
+                                Text("frame", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurface, letterSpacing = (-0.8).sp)
+                                Text("tube", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, letterSpacing = (-0.8).sp)
+                            } else {
+                                Text(
+                                    when (destination?.route) {
+                                        Routes.CHANNEL -> "Channel"
+                                        Routes.PLAYLIST -> "Playlist"
+                                        Routes.PLAYLISTS -> "Playlists"
+                                        Routes.HISTORY -> "History"
+                                        Routes.LIKED -> "Liked videos"
+                                        Routes.DOWNLOADS -> "Downloads"
+                                        Routes.SETTINGS -> "Settings"
+                                        Routes.IMPORT -> "Import"
+                                        else -> "FrameTube"
+                                    },
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                     }
-                    IconButton(onClick = { nav.navigate(Routes.HISTORY) }) {
-                        Icon(Icons.Default.Refresh, contentDescription = "History")
+                    if (isRootDestination) {
+                        FloatingIconButton(
+                            icon = Icons.Default.Download,
+                            description = "Downloads",
+                            onClick = { nav.navigate(Routes.DOWNLOADS) }
+                        )
+                        FloatingIconButton(
+                            icon = Icons.Default.Refresh,
+                            description = "History",
+                            onClick = { nav.navigate(Routes.HISTORY) }
+                        )
                     }
                     Box {
-                        IconButton(onClick = { topMenuExpanded = true }) {
-                            Icon(Icons.Default.MoreVert, contentDescription = "More options")
-                        }
+                        FloatingIconButton(
+                            icon = Icons.Default.MoreVert,
+                            description = "More options",
+                            onClick = { topMenuExpanded = true }
+                        )
                         DropdownMenu(
                             expanded = topMenuExpanded,
                             onDismissRequest = { topMenuExpanded = false },
                             shape = MaterialTheme.shapes.large,
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                            tonalElevation = 4.dp
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            tonalElevation = 0.dp,
+                            shadowElevation = 8.dp
                         ) {
                             DropdownMenuItem(
                                 text = { Text("Subscriptions") },
@@ -234,7 +283,7 @@ fun FrameApp(
                                 leadingIcon = { Icon(Icons.Default.Favorite, contentDescription = null) },
                                 onClick = { topMenuExpanded = false; nav.navigate(Routes.LIKED) }
                             )
-                            HorizontalDivider()
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             DropdownMenuItem(
                                 text = { Text("Settings") },
                                 leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) },
@@ -242,102 +291,98 @@ fun FrameApp(
                             )
                         }
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface,
-                    actionIconContentColor = MaterialTheme.colorScheme.onSurface
-                )
-            )
+                }
+            }
         },
         bottomBar = {
-            Column {
-                if (showMiniPlayer && miniEntry != null) {
-                    MiniPlayer(
-                        title = miniEntry.title.ifBlank { sessionState.currentTitle ?: "Now playing" },
-                        thumbnailUrl = miniEntry.thumbnailUrl,
-                        isPlaying = sessionState.isPlaying,
-                        positionMs = sessionState.positionMs,
-                        durationMs = sessionState.durationMs,
-                        onTogglePlay = { container.playbackSession.togglePlayback() },
-                        onClose = { container.playbackSession.clearQueue() },
-                        onOpen = { openVideo(miniEntry.videoId) }
-                    )
-                }
-                if (showNavigation) {
-                    androidx.compose.foundation.layout.Box(
-                        Modifier.fillMaxWidth().height(76.dp)
-                            .background(MaterialTheme.colorScheme.background)
-                    ) {
-                        androidx.compose.foundation.layout.Row(
-                            Modifier.fillMaxWidth().align(androidx.compose.ui.Alignment.BottomCenter)
-                                .height(62.dp)
-                                .background(MaterialTheme.colorScheme.background)
-                                .padding(horizontal = 4.dp),
-                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+            if (showMiniPlayer || showNavigation) {
+                Column(
+                    Modifier.fillMaxWidth().navigationBarsPadding()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (showMiniPlayer && miniEntry != null) {
+                        MiniPlayer(
+                            title = miniEntry.title.ifBlank { sessionState.currentTitle ?: "Now playing" },
+                            thumbnailUrl = miniEntry.thumbnailUrl,
+                            isPlaying = sessionState.isPlaying,
+                            positionMs = sessionState.positionMs,
+                            durationMs = sessionState.durationMs,
+                            onTogglePlay = { container.playbackSession.togglePlayback() },
+                            onClose = { container.playbackSession.clearQueue() },
+                            onOpen = { openVideo(miniEntry.videoId) }
+                        )
+                    }
+                    if (showNavigation) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth().height(64.dp),
+                            shape = RoundedCornerShape(32.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            shadowElevation = 6.dp
                         ) {
-                            items.forEachIndexed { index, item ->
-                                val selected = destination?.hierarchy?.any { it.route == item.route } == true
-                                if (index == 2) {
-                                    androidx.compose.foundation.layout.Box(
-                                        Modifier.weight(1f).height(62.dp),
-                                        contentAlignment = androidx.compose.ui.Alignment.Center
-                                    ) {
-                                        androidx.compose.foundation.layout.Column(
-                                            horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
-                                            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp),
-                                            modifier = Modifier.padding(top = 22.dp)
-                                        ) {
-                                            Text("Search", style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        }
-                                    }
-                                } else {
-                                    androidx.compose.foundation.layout.Column(
-                                        Modifier.weight(1f).height(62.dp)
-                                            .clickable {
-                                                if (item.route == Routes.HOME) {
-                                                    if (!selected) {
-                                                        nav.navigate(Routes.HOME) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                items.forEach { item ->
+                                    val selected = destination?.hierarchy?.any { it.route == item.route } == true
+                                    val indicator by animateColorAsState(
+                                        targetValue = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                                        animationSpec = tween(140),
+                                        label = "navIndicator"
+                                    )
+                                    val contentColor by animateColorAsState(
+                                        targetValue = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        animationSpec = tween(140),
+                                        label = "navContent"
+                                    )
+                                    Column(
+                                        Modifier.weight(1f).height(52.dp)
+                                            .clip(RoundedCornerShape(26.dp))
+                                            .background(indicator)
+                                            .clickable(role = Role.Tab) {
+                                                when (item.route) {
+                                                    Routes.HOME -> {
+                                                        if (!selected) {
+                                                            nav.navigate(Routes.HOME) {
+                                                                popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                                                                launchSingleTop = true
+                                                                restoreState = false
+                                                            }
+                                                        }
+                                                        homeScrollRequest += 1
+                                                    }
+                                                    Routes.SEARCH -> {
+                                                        if (isSearchDestination) searchFocusRequest += 1 else openSearch()
+                                                    }
+                                                    else -> {
+                                                        nav.navigate(item.route) {
                                                             popUpTo(nav.graph.findStartDestination().id) { saveState = true }
                                                             launchSingleTop = true
-                                                            // A deliberate Home tap should return to the top,
-                                                            // not restore an old feed scroll position.
-                                                            restoreState = false
+                                                            restoreState = true
                                                         }
-                                                    }
-                                                    homeScrollRequest += 1
-                                                } else {
-                                                    nav.navigate(item.route) {
-                                                        popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                                                        launchSingleTop = true
-                                                        restoreState = true
                                                     }
                                                 }
                                             },
-                                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
-                                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center
                                     ) {
-                                        Icon(item.icon, contentDescription = item.label,
-                                            tint = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(22.dp))
-                                        Text(item.label, maxLines = 1, style = MaterialTheme.typography.labelSmall,
-                                            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Icon(
+                                            item.icon,
+                                            contentDescription = item.label,
+                                            tint = contentColor,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                        Text(
+                                            item.label,
+                                            maxLines = 1,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = contentColor
+                                        )
                                     }
                                 }
                             }
-                        }
-                        androidx.compose.material3.FloatingActionButton(
-                            onClick = {
-                                if (isSearchDestination) searchFocusRequest += 1 else openSearch()
-                            },
-                            modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter).size(44.dp),
-                            shape = androidx.compose.foundation.shape.CircleShape,
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = Color.White,
-                            elevation = androidx.compose.material3.FloatingActionButtonDefaults.elevation(4.dp, 4.dp)
-                        ) {
-                            Icon(Icons.Default.Search, contentDescription = "Search videos", modifier = Modifier.size(22.dp))
                         }
                     }
                 }
@@ -537,5 +582,24 @@ fun FrameApp(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun FloatingIconButton(icon: ImageVector, description: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(48.dp)
+            .shadow(3.dp, CircleShape)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            icon,
+            contentDescription = description,
+            tint = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(22.dp)
+        )
     }
 }

@@ -28,4 +28,21 @@ class NewPipeCommentMappingTest {
         val comment = mapComment("Creator", null, "Hi", -1L, null)
         assertNull(comment.likeCount)
     }
+
+    @Test
+    fun cleansBrTagsAndEscapedEntities() {
+        assertEquals(
+            "Line one\nLine two & three",
+            cleanCommentText("Line one<br>Line two &amp; three")
+        )
+        assertEquals(
+            "First\nSecond\n\nThird",
+            cleanCommentText("First &lt;br/&gt; Second &lt;br /&gt; &lt;br&gt; Third")
+        )
+    }
+
+    @Test
+    fun stripsSimpleFormattingTags() {
+        assertEquals("Bold and link", cleanCommentText("<b>Bold</b> and <a href=\"https://example.com\">link</a>"))
+    }
 }

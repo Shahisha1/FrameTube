@@ -7,6 +7,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,6 +42,7 @@ import app.frame.video.domain.provider.VideoProvider
 import app.frame.video.data.local.VideoEntity
 import app.frame.video.domain.LibraryRepository
 import app.frame.video.ui.components.VideoThumbnail
+import app.frame.video.ui.components.formatDisplayDate
 import coil.compose.AsyncImage
 import app.frame.video.ui.components.openOnYouTube
 import kotlinx.coroutines.CancellationException
@@ -74,11 +78,12 @@ fun DetailsScreen(
     }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
+        Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
+            .verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Text("VIDEO DETAILS", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-        if (!thumbnail.isNullOrBlank()) VideoThumbnail(thumbnail, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(14.dp)))
+        Text("VIDEO DETAILS", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        if (!thumbnail.isNullOrBlank()) VideoThumbnail(thumbnail, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(22.dp)))
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
             if (!online?.channelName.isNullOrBlank()) {
@@ -95,7 +100,7 @@ fun DetailsScreen(
                         Text(online?.channelName.orEmpty(), style = MaterialTheme.typography.titleSmall)
                         val details = listOfNotNull(
                             online?.viewCount?.takeIf { it >= 0L }?.let { compactVideoCount(it) + " views" },
-                            online?.textualUploadDate?.takeIf { it.isNotBlank() }
+                            formatDisplayDate(online?.textualUploadDate)
                         ).joinToString(" · ")
                         if (details.isNotBlank()) Text(details, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -111,7 +116,11 @@ fun DetailsScreen(
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Button(onClick = { scope.launch { saveToLibrary(); onPlay() } }, modifier = Modifier.weight(1f)) { Text("Play video") }
+            Button(
+                onClick = { scope.launch { saveToLibrary(); onPlay() } },
+                modifier = Modifier.weight(1f).height(48.dp),
+                shape = CircleShape
+            ) { Text("Play video") }
             IconToggleButton(
                 checked = liked,
                 onCheckedChange = { requested ->
@@ -130,6 +139,6 @@ fun DetailsScreen(
                 )
             }
         }
-        OutlinedButton(onClick = { openOnYouTube(context, videoId) }, modifier = Modifier.fillMaxWidth()) { Text("Open on YouTube") }
+        OutlinedButton(onClick = { openOnYouTube(context, videoId) }, modifier = Modifier.fillMaxWidth().height(46.dp), shape = CircleShape) { Text("Open on YouTube") }
     }
 }

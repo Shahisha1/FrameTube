@@ -10,11 +10,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
@@ -24,6 +27,8 @@ import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -131,21 +136,45 @@ fun ShortsScreen(
         when {
             shorts.isEmpty() -> {
                 Column(
-                    Modifier.fillMaxSize().padding(28.dp),
+                    Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
+                        .padding(horizontal = 32.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
                     if (feed.shortsLoading) {
                         CircularProgressIndicator(color = Color.White)
+                        Text(
+                            "Finding Shorts…",
+                            color = Color.White.copy(alpha = 0.78f),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(top = 14.dp)
+                        )
                     } else {
-                        Text("No Shorts available", color = Color.White, style = MaterialTheme.typography.titleLarge)
+                        Text(
+                            "No Shorts available",
+                            color = Color.White,
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
                         Text(
                             feed.shortsError ?: "No public short-form videos were found.",
-                            color = Color.White.copy(alpha = 0.72f),
+                            color = Color.White.copy(alpha = 0.76f),
+                            style = MaterialTheme.typography.bodyMedium,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                             modifier = Modifier.padding(top = 8.dp)
                         )
-                        IconButton(onClick = discovery::refresh) {
-                            Icon(Icons.Default.Refresh, contentDescription = "Refresh Shorts", tint = Color.White)
+                        Button(
+                            onClick = discovery::refresh,
+                            shape = CircleShape,
+                            modifier = Modifier.padding(top = 16.dp).height(46.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color.White,
+                                contentColor = Color.Black
+                            )
+                        ) {
+                            Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Text("Try again", modifier = Modifier.padding(start = 6.dp))
                         }
                     }
                 }
@@ -180,22 +209,22 @@ fun ShortsScreen(
         }
 
         Row(
-            Modifier.align(Alignment.TopStart).padding(start = 8.dp, top = 8.dp),
+            Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 10.dp, top = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             IconButton(
                 onClick = { session.pause(); onClose() },
-                modifier = Modifier.background(Color.Black.copy(alpha = 0.34f), MaterialTheme.shapes.small)
+                modifier = Modifier.background(Color.Black.copy(alpha = 0.38f), CircleShape)
             ) {
                 Icon(Icons.Default.Close, contentDescription = "Close Shorts", tint = Color.White)
             }
-            Text("Shorts", color = Color.White, style = MaterialTheme.typography.titleLarge)
+            Text("Shorts", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         }
         IconButton(
             onClick = onOpenSearch,
-            modifier = Modifier.align(Alignment.TopEnd).padding(end = 8.dp, top = 8.dp)
-                .background(Color.Black.copy(alpha = 0.34f), MaterialTheme.shapes.small)
+            modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(end = 10.dp, top = 8.dp)
+                .background(Color.Black.copy(alpha = 0.38f), CircleShape)
         ) {
             Icon(Icons.Default.Search, contentDescription = "Search videos", tint = Color.White)
         }
@@ -203,7 +232,8 @@ fun ShortsScreen(
             (sessionState.positionMs.toFloat() / sessionState.durationMs.toFloat()).coerceIn(0f, 1f)
         } else 0f
         Box(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 2.dp)
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding()
+                .padding(bottom = 4.dp)
                 .background(Color.White.copy(alpha = 0.22f))
         ) {
             Box(
@@ -218,7 +248,12 @@ fun ShortsScreen(
 private fun ShortsPreviewPage(video: VideoMetadataResult) {
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (!video.thumbnailUrl.isNullOrBlank()) {
-            VideoThumbnail(video.thumbnailUrl, Modifier.fillMaxSize())
+            AsyncImage(
+                model = video.thumbnailUrl,
+                contentDescription = video.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
         }
     }
 }
@@ -259,12 +294,23 @@ private fun ShortsActivePage(
                 session = session
             )
             is PlayerUiState.Failed -> Column(
-                Modifier.align(Alignment.Center).padding(28.dp),
+                Modifier.align(Alignment.Center).fillMaxWidth()
+                    .padding(start = 24.dp, end = 84.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("This Short couldn't play", color = Color.White, style = MaterialTheme.typography.titleMedium)
-                Text(playback.message, color = Color.White.copy(alpha = 0.72f))
+                Text(
+                    "This Short couldn't play",
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleMedium,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
+                Text(
+                    playback.message,
+                    color = Color.White.copy(alpha = 0.72f),
+                    style = MaterialTheme.typography.bodyMedium,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
                 IconButton(onClick = vm::load) {
                     Icon(Icons.Default.Refresh, contentDescription = "Retry playback", tint = Color.White)
                 }
@@ -273,11 +319,17 @@ private fun ShortsActivePage(
 
         if (sessionState.currentVideoId == video.videoId && sessionState.error != null) {
             Column(
-                Modifier.align(Alignment.Center).padding(28.dp),
+                Modifier.align(Alignment.Center).fillMaxWidth()
+                    .padding(start = 24.dp, end = 84.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(sessionState.error.orEmpty(), color = Color.White, style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    sessionState.error.orEmpty(),
+                    color = Color.White,
+                    style = MaterialTheme.typography.bodyMedium,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
                 IconButton(onClick = session::retryCurrent) {
                     Icon(Icons.Default.Refresh, contentDescription = "Retry Short", tint = Color.White)
                 }
@@ -285,9 +337,10 @@ private fun ShortsActivePage(
         }
 
         Column(
-            Modifier.align(Alignment.BottomStart).fillMaxWidth(0.72f)
-                .background(Color.Black.copy(alpha = 0.34f))
-                .padding(start = 14.dp, end = 12.dp, top = 12.dp, bottom = 22.dp),
+            Modifier.align(Alignment.BottomStart).fillMaxWidth(0.74f)
+                .navigationBarsPadding()
+                .background(Color.Black.copy(alpha = 0.32f), RoundedCornerShape(topEnd = 22.dp))
+                .padding(start = 16.dp, end = 14.dp, top = 14.dp, bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(
@@ -330,13 +383,15 @@ private fun ShortsActivePage(
         }
 
         Column(
-            Modifier.align(Alignment.CenterEnd).padding(end = 8.dp, bottom = 30.dp),
+            Modifier.align(Alignment.CenterEnd).navigationBarsPadding()
+                .padding(end = 6.dp, bottom = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 IconToggleButton(
                     checked = liked,
+                    modifier = Modifier.background(Color.Black.copy(alpha = 0.30f), CircleShape),
                     onCheckedChange = { requested ->
                         scope.launch {
                             try {
@@ -357,25 +412,34 @@ private fun ShortsActivePage(
                 Text("Like", color = Color.White, style = MaterialTheme.typography.labelSmall)
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                IconButton(onClick = { showPlaylistPicker = true }) {
+                IconButton(
+                    onClick = { showPlaylistPicker = true },
+                    modifier = Modifier.background(Color.Black.copy(alpha = 0.30f), CircleShape)
+                ) {
                     Icon(Icons.Default.PlaylistAdd, contentDescription = "Save to playlist", tint = Color.White)
                 }
                 Text("Save", color = Color.White, style = MaterialTheme.typography.labelSmall)
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                IconButton(onClick = {
-                    val intent = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_TEXT, "https://www.youtube.com/watch?v=${video.videoId}")
-                    }
-                    context.startActivity(Intent.createChooser(intent, "Share Short"))
-                }) {
+                IconButton(
+                    onClick = {
+                        val intent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, "https://www.youtube.com/watch?v=${video.videoId}")
+                        }
+                        context.startActivity(Intent.createChooser(intent, "Share Short"))
+                    },
+                    modifier = Modifier.background(Color.Black.copy(alpha = 0.30f), CircleShape)
+                ) {
                     Icon(Icons.Default.Share, contentDescription = "Share Short", tint = Color.White)
                 }
                 Text("Share", color = Color.White, style = MaterialTheme.typography.labelSmall)
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                IconButton(onClick = { onOpenVideo(video.videoId) }) {
+                IconButton(
+                    onClick = { onOpenVideo(video.videoId) },
+                    modifier = Modifier.background(Color.Black.copy(alpha = 0.30f), CircleShape)
+                ) {
                     Icon(Icons.Default.Info, contentDescription = "Video details", tint = Color.White)
                 }
                 Text("Details", color = Color.White, style = MaterialTheme.typography.labelSmall)

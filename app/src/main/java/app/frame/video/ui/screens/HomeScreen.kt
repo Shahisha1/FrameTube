@@ -18,26 +18,25 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -54,16 +53,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
-import kotlinx.coroutines.delay
-import app.frame.video.data.local.VideoEntity
 import app.frame.video.domain.provider.VideoMetadataResult
+import app.frame.video.ui.components.FrameFilterChip
 import app.frame.video.ui.viewmodel.DiscoveryViewModel
 import app.frame.video.ui.viewmodel.LibraryViewModel
 import coil.compose.AsyncImage
+import kotlinx.coroutines.delay
 
 fun videoMetadataLine(video: VideoMetadataResult): String? {
     val parts = buildList {
@@ -124,7 +123,6 @@ fun HomeScreen(
             "Podcasts" to "podcasts"
         ) + feed.topicQueries.map { it to it }.distinctBy { it.second }
     }
-    val categoryLabel = categories.firstOrNull { it.second == selectedTopic }?.first ?: selectedTopic
 
     LaunchedEffect(categories) {
         if (selectedTopic != "All" && categories.none { it.second == selectedTopic }) selectedTopic = "All"
@@ -181,7 +179,7 @@ fun HomeScreen(
         }
     }
 
-    androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+    PullToRefreshBox(
         isRefreshing = feed.loading || feed.discoveryLoading || feed.shortsLoading,
         onRefresh = discovery::refresh,
         modifier = Modifier.fillMaxSize()
@@ -192,53 +190,69 @@ fun HomeScreen(
             contentPadding = PaddingValues(bottom = 22.dp),
             verticalArrangement = Arrangement.spacedBy(0.dp)
         ) {
-            item {
+            item(key = "home-topics") {
                 Row(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
                         .background(MaterialTheme.colorScheme.background)
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     categories.forEach { (label, query) ->
-                        FilterChip(
+                        FrameFilterChip(
+                            label = label,
                             selected = selectedTopic == query,
                             onClick = {
                                 selectedTopic = query
                                 if (query != "All" && query !in feed.topicVideos) discovery.loadTopic(query)
-                            },
-                            label = { Text(label, maxLines = 1) },
-                            shape = RoundedCornerShape(10.dp),
-                            colors = FilterChipDefaults.filterChipColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                labelColor = MaterialTheme.colorScheme.onSurface,
-                                selectedContainerColor = MaterialTheme.colorScheme.onSurface,
-                                selectedLabelColor = MaterialTheme.colorScheme.background
-                            )
+                            }
                         )
                     }
                 }
             }
 
             when {
-                activeLoading -> item { HomeLoadingSkeleton(count = 2) }
-                activeVideos.isEmpty() -> item {
+                activeLoading -> item(key = "home-loading") { HomeLoadingSkeleton(count = 2) }
+                activeVideos.isEmpty() -> item(key = "home-empty") {
                     val message = if (selectedTopic == "All") {
                         feed.discoveryError ?: "No videos are available right now."
                     } else {
                         feed.topicError ?: "No videos are available for this topic right now."
                     }
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = {
-                                if (selectedTopic == "All") discovery.refresh() else discovery.loadTopic(selectedTopic)
-                            }) { Text("Try again") }
-                            OutlinedButton(onClick = {
-                                if (selectedTopic == "All") onOpenSearch() else onExploreTopic(selectedTopic)
-                            }) { Text(if (selectedTopic == "All") "Search videos" else "Search this topic") }
-                        }
-                        if (selectedTopic == "All" && subscribedUploads.isEmpty()) {
-                            OutlinedButton(onClick = onOpenChannels) { Text("Browse subscriptions") }
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                        shape = RoundedCornerShape(24.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow
+                    ) {
+                        Column(
+                            Modifier.fillMaxWidth().padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Text(message, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "Pull down to refresh or try one of these options.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(
+                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        if (selectedTopic == "All") discovery.refresh() else discovery.loadTopic(selectedTopic)
+                                    },
+                                    shape = CircleShape
+                                ) { Text("Try again") }
+                                OutlinedButton(
+                                    onClick = {
+                                        if (selectedTopic == "All") onOpenSearch() else onExploreTopic(selectedTopic)
+                                    },
+                                    shape = CircleShape
+                                ) { Text(if (selectedTopic == "All") "Search videos" else "Search this topic") }
+                                if (selectedTopic == "All" && subscribedUploads.isEmpty()) {
+                                    OutlinedButton(onClick = onOpenChannels, shape = CircleShape) { Text("Browse subscriptions") }
+                                }
+                            }
                         }
                     }
                 }
@@ -261,7 +275,7 @@ fun HomeScreen(
             }
 
             if (!hideShorts) {
-                item { HomeShortsShelf(feed, onOpenShorts) }
+                item(key = "home-shorts-shelf") { HomeShortsShelf(feed, onOpenShorts) }
             }
 
             items(restBatch, key = { keyPrefix + it.videoId }) { video ->
@@ -292,7 +306,7 @@ fun HomeScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            OutlinedButton(onClick = discovery::loadMoreDiscovery) { Text("Try again") }
+                            OutlinedButton(onClick = discovery::loadMoreDiscovery, shape = CircleShape) { Text("Try again") }
                         }
                     }
                 }
@@ -310,7 +324,7 @@ private fun HomeShortsShelf(
 ) {
     when {
         feed.shortsVideos.isNotEmpty() -> Column(
-            Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp)
+            Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 10.dp)
         ) {
             Row(
                 Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, bottom = 10.dp),
@@ -325,18 +339,18 @@ private fun HomeShortsShelf(
                 TextButton(onClick = { onOpenShorts(null) }) { Text("See all") }
             }
             LazyRow(
-                contentPadding = PaddingValues(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                contentPadding = PaddingValues(horizontal = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 items(feed.shortsVideos.take(12), key = { "short-${it.videoId}" }) { short ->
                     Column(
-                        Modifier.width(148.dp).clickable { onOpenShorts(short.videoId) },
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        Modifier.width(152.dp).clickable { onOpenShorts(short.videoId) },
+                        verticalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
                         Box(
                             Modifier.fillMaxWidth().aspectRatio(9f / 16f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                         ) {
                             if (!short.thumbnailUrl.isNullOrBlank()) {
                                 AsyncImage(
@@ -348,10 +362,10 @@ private fun HomeShortsShelf(
                             }
                             Text(
                                 "SHORTS",
-                                modifier = Modifier.align(Alignment.BottomStart).padding(7.dp)
-                                    .clip(RoundedCornerShape(4.dp))
+                                modifier = Modifier.align(Alignment.BottomStart).padding(9.dp)
+                                    .clip(RoundedCornerShape(8.dp))
                                     .background(Color.Black.copy(alpha = 0.72f))
-                                    .padding(horizontal = 6.dp, vertical = 3.dp),
+                                    .padding(horizontal = 7.dp, vertical = 3.dp),
                                 color = Color.White,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold
@@ -360,7 +374,7 @@ private fun HomeShortsShelf(
                         Text(
                             short.title?.takeIf { it.isNotBlank() } ?: "Untitled Short",
                             style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.SemiBold,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -385,81 +399,33 @@ private fun HomeShortsShelf(
 }
 
 @Composable
-private fun ContinueWatchingCard(
-    video: VideoEntity,
-    progress: Float,
-    onClick: () -> Unit
-) {
-    Column(
-        Modifier.width(224.dp).clickable(onClickLabel = "Resume video", onClick = onClick),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Box(
-            Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(9.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant)
-        ) {
-            if (!video.thumbnailUrl.isNullOrBlank()) {
-                AsyncImage(
-                    model = video.thumbnailUrl,
-                    contentDescription = video.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-            Box(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp)
-                    .background(Color.Black.copy(alpha = 0.45f))
-            ) {
-                Box(
-                    Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(3.dp)
-                        .background(MaterialTheme.colorScheme.primary)
-                )
-            }
-        }
-        Text(
-            video.title.takeIf { it.isNotBlank() && it != video.id } ?: "Video ${video.id}",
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Medium,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
-        Text(
-            "Tap to resume",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-}
-
-@Composable
 private fun HomeLoadingSkeleton(count: Int = 3) {
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         repeat(count) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(
                     Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Box(
                         Modifier.size(38.dp).clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     )
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(Modifier.weight(1f).padding(top = 2.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         Box(
-                            Modifier.fillMaxWidth(0.85f).height(14.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                            Modifier.fillMaxWidth(0.86f).height(14.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                         )
                         Box(
-                            Modifier.fillMaxWidth(0.55f).height(11.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
+                            Modifier.fillMaxWidth(0.52f).height(11.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f))
                         )
                     }
                 }
@@ -481,10 +447,11 @@ fun HomeVideoItem(
 ) {
     val context = LocalContext.current
     var menuExpanded by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().padding(bottom = 14.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp)) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .clip(RoundedCornerShape(18.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .clickable(onClickLabel = "Play video", onClick = onClick)
         ) {
             if (!thumbnail.isNullOrBlank()) {
@@ -500,85 +467,88 @@ fun HomeVideoItem(
                     else "%d:%02d".format(it / 60, it % 60)
                 Text(
                     label,
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)
-                        .background(Color.Black.copy(alpha = 0.86f), RoundedCornerShape(5.dp))
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(9.dp)
+                        .background(Color.Black.copy(alpha = 0.8f), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 7.dp, vertical = 3.dp),
                     color = Color.White,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold
                 )
             }
         }
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+        Row(
+            Modifier.fillMaxWidth().padding(top = 10.dp, start = 2.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(
-                title,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                if (!channelAvatar.isNullOrBlank()) {
-                    AsyncImage(
-                        model = channelAvatar,
-                        contentDescription = "$channel channel",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(36.dp).clip(CircleShape)
-                    )
-                } else {
-                    Icon(
-                        Icons.Default.AccountCircle,
-                        contentDescription = null,
-                        modifier = Modifier.size(36.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            if (!channelAvatar.isNullOrBlank()) {
+                AsyncImage(
+                    model = channelAvatar,
+                    contentDescription = "$channel channel",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.size(38.dp).clip(CircleShape)
+                )
+            } else {
+                Icon(
+                    Icons.Default.AccountCircle,
+                    contentDescription = null,
+                    modifier = Modifier.size(38.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.clickable(onClickLabel = "Play video", onClick = onClick)
+                )
+                Text(
+                    channel,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (!metadataLine.isNullOrBlank()) {
                     Text(
-                        channel,
-                        style = MaterialTheme.typography.bodyMedium,
+                        metadataLine,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    if (!metadataLine.isNullOrBlank()) {
-                        Text(
-                            metadataLine,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
                 }
-                Box {
-                    IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(36.dp)) {
-                        Icon(Icons.Default.MoreVert, contentDescription = "Video options")
-                    }
-                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                        DropdownMenuItem(
-                            text = { Text("Open video") },
-                            onClick = { menuExpanded = false; onClick() }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Share") },
-                            onClick = {
-                                menuExpanded = false
-                                val intent = Intent(Intent.ACTION_SEND).apply {
-                                    type = "text/plain"
-                                    putExtra(Intent.EXTRA_TEXT, "https://www.youtube.com/watch?v=$videoId")
-                                }
-                                context.startActivity(Intent.createChooser(intent, "Share video"))
+            }
+            Box {
+                IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Default.MoreVert, contentDescription = "Video options")
+                }
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                    shape = RoundedCornerShape(20.dp),
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 8.dp
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Open video") },
+                        onClick = { menuExpanded = false; onClick() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Share") },
+                        onClick = {
+                            menuExpanded = false
+                            val intent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, "https://www.youtube.com/watch?v=$videoId")
                             }
-                        )
-                    }
+                            context.startActivity(Intent.createChooser(intent, "Share video"))
+                        }
+                    )
                 }
             }
         }

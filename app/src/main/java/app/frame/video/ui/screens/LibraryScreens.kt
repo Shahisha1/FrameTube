@@ -12,8 +12,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import app.frame.video.ui.viewmodel.DiscoveryViewModel
@@ -27,6 +27,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -41,13 +44,16 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -74,6 +80,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.compose.collectAsLazyPagingItems
 import app.frame.video.ui.components.EmptyState
+import app.frame.video.ui.components.FrameFilterChip
 import app.frame.video.ui.components.PagedList
 import app.frame.video.ui.components.VideoRow
 import app.frame.video.ui.components.VideoThumbnail
@@ -92,8 +99,8 @@ fun ChannelsScreen(vm: LibraryViewModel, onImport: () -> Unit, onOpenChannel: (S
         LibraryHeading("YOUR NETWORK", "Channels", "Channels from your saved archive.")
         Box(Modifier.weight(1f)) {
             PagedList(items, key = { it.id }, emptyTitle = "No channels yet", emptyHint = "Subscriptions from your Takeout appear here.", actionLabel = "Import Takeout", onAction = onImport) {
-                ListItem(
-                    headlineContent = { Text(it.title, maxLines = 1) },
+                FrameListCard(onClick = { onOpenChannel(it.id) }, onClickLabel = "Open channel",
+                    headlineContent = { Text(it.title, maxLines = 1, style = MaterialTheme.typography.titleMedium) },
                     supportingContent = { Text("Subscribed channel") },
                     leadingContent = {
                         if (!it.thumbnailUrl.isNullOrBlank()) {
@@ -101,13 +108,14 @@ fun ChannelsScreen(vm: LibraryViewModel, onImport: () -> Unit, onOpenChannel: (S
                                 model = it.thumbnailUrl,
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
-                                modifier = Modifier.size(48.dp).clip(CircleShape)
+                                modifier = Modifier.size(46.dp).clip(CircleShape)
                             )
                         } else {
-                            Icon(Icons.Default.AccountCircle, null)
+                            Surface(Modifier.size(46.dp), shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
+                                Icon(Icons.Default.AccountCircle, null, modifier = Modifier.padding(10.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                            }
                         }
-                    },
-                    modifier = Modifier.clickable(onClickLabel = "Open channel") { onOpenChannel(it.id) }
+                    }
                 )
             }
         }
@@ -124,17 +132,28 @@ fun PlaylistsScreen(vm: LibraryViewModel, onOpenPlaylist: (String) -> Unit, onIm
 
     Column(Modifier.fillMaxSize()) {
         LibraryHeading("YOUR COLLECTION", "Playlists", "Your saved video groups.")
-        OutlinedButton(onClick = { error = null; showCreate = true }, modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
+        FilledTonalButton(
+            onClick = { error = null; showCreate = true },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(48.dp),
+            shape = CircleShape,
+            colors = ButtonDefaults.filledTonalButtonColors(
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+            )
+        ) {
             Icon(Icons.Default.Add, contentDescription = null)
-            Text("New playlist")
+            Text("New playlist", modifier = Modifier.padding(start = 6.dp))
         }
-        Box(Modifier.weight(1f)) {
+        Box(Modifier.weight(1f).padding(top = 6.dp)) {
             PagedList(items, key = { it.id }, emptyTitle = "No playlists yet", emptyHint = "Create a playlist or import one from Takeout.", actionLabel = "Import Takeout", onAction = onImport) {
-                ListItem(
-                    headlineContent = { Text(it.title) },
+                FrameListCard(onClick = { onOpenPlaylist(it.id) }, onClickLabel = "Open playlist",
+                    headlineContent = { Text(it.title, style = MaterialTheme.typography.titleMedium) },
                     supportingContent = { Text("Playlist") },
-                    leadingContent = { Icon(Icons.Default.List, null) },
-                    modifier = Modifier.clickable(onClickLabel = "Open playlist") { onOpenPlaylist(it.id) }
+                    leadingContent = {
+                        Surface(Modifier.size(46.dp), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+                            Icon(Icons.Default.List, null, modifier = Modifier.padding(11.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                        }
+                    }
                 )
             }
         }
@@ -184,7 +203,9 @@ fun PlaylistDetailScreen(
     val cover = if (items.itemCount > 0) items[0]?.thumbnailUrl else null
     Column(Modifier.fillMaxSize()) {
         Box(
-            Modifier.fillMaxWidth().height(176.dp).background(MaterialTheme.colorScheme.surfaceVariant)
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
+                .height(188.dp).clip(RoundedCornerShape(24.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
         ) {
             if (!cover.isNullOrBlank()) {
                 AsyncImage(
@@ -206,7 +227,7 @@ fun PlaylistDetailScreen(
                 Text("PLAYLIST", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.82f))
                 Text(
                     playlist?.title ?: "Playlist",
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = MaterialTheme.typography.headlineMedium,
                     color = Color.White,
                     maxLines = 2
                 )
@@ -230,11 +251,20 @@ fun PlaylistDetailScreen(
             Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
             horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)
         ) {
-            Button(onClick = onPlayAll, enabled = items.itemCount > 0, modifier = Modifier.weight(1f)) {
+            Button(
+                onClick = onPlayAll,
+                enabled = items.itemCount > 0,
+                modifier = Modifier.weight(1f).height(46.dp),
+                shape = CircleShape
+            ) {
                 Icon(Icons.Default.PlayArrow, contentDescription = null)
                 Text("Play all", modifier = Modifier.padding(start = 4.dp))
             }
-            OutlinedButton(onClick = { error = null; showAdd = true }, modifier = Modifier.weight(1f)) {
+            OutlinedButton(
+                onClick = { error = null; showAdd = true },
+                modifier = Modifier.weight(1f).height(46.dp),
+                shape = CircleShape
+            ) {
                 Icon(Icons.Default.Add, contentDescription = null)
                 Text("Add video", modifier = Modifier.padding(start = 4.dp))
             }
@@ -365,7 +395,7 @@ fun HistoryScreen(
                 horizontalArrangement = Arrangement.End
             ) {
                 TextButton(onClick = { showClear = true }) {
-                    Icon(Icons.Default.Delete, contentDescription = null)
+                    Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
                     Text("Clear history", modifier = Modifier.padding(start = 4.dp))
                 }
             }
@@ -405,12 +435,51 @@ fun LikedScreen(vm: LibraryViewModel, onOpenVideo: (String) -> Unit, onImport: (
 @Composable
 private fun LibraryHeading(kicker: String, title: String, subtitle: String) {
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp),
-        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Text(kicker, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-        Text(title, style = MaterialTheme.typography.headlineMedium)
+        Text(kicker, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        Text(title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun FrameListCard(
+    onClick: () -> Unit,
+    onClickLabel: String,
+    headlineContent: @Composable () -> Unit,
+    supportingContent: @Composable () -> Unit,
+    leadingContent: @Composable () -> Unit,
+    trailingContent: (@Composable () -> Unit)? = null
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        ListItem(
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            headlineContent = headlineContent,
+            supportingContent = supportingContent,
+            leadingContent = leadingContent,
+            trailingContent = trailingContent,
+            modifier = Modifier.clickable(onClickLabel = onClickLabel, onClick = onClick)
+        )
+    }
+}
+
+@Composable
+private fun SearchMessagePanel(title: String, hint: String) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(hint, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
@@ -436,6 +505,14 @@ fun SearchScreen(
     val searching = submittedQuery == query.trim() && submittedQuery.isNotBlank()
     val focusRequester = remember { FocusRequester() }
     val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val submitSearch: () -> Unit = {
+        keyboardController?.hide()
+        vm.searchNow()
+    }
+    val chooseSuggestion: (String) -> Unit = { value ->
+        keyboardController?.hide()
+        vm.useSuggestion(value)
+    }
 
     LaunchedEffect(focusSignal) {
         if (focusSignal > 0) {
@@ -444,157 +521,239 @@ fun SearchScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(
-            Modifier.fillMaxWidth().padding(start = 4.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
             TextField(
                 value = query,
                 onValueChange = vm::setQuery,
-                modifier = Modifier.weight(1f).focusRequester(focusRequester),
+                modifier = Modifier.weight(1f).height(54.dp).focusRequester(focusRequester),
                 singleLine = true,
-                placeholder = { Text("Search videos, channels and playlists") },
+                placeholder = { Text("Search videos, channels and playlists", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 trailingIcon = {
                     if (query.isNotEmpty()) IconButton(onClick = { vm.setQuery("") }) {
                         Icon(Icons.Default.Clear, contentDescription = "Clear search")
                     }
                 },
-                shape = RoundedCornerShape(26.dp),
+                shape = CircleShape,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { vm.searchNow() }),
+                keyboardActions = KeyboardActions(onSearch = { submitSearch() }),
                 colors = TextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
-                    unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                    disabledIndicatorColor = Color.Transparent,
+                    cursorColor = MaterialTheme.colorScheme.primary
                 )
             )
         }
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            listOf("videos" to "Videos", "channels" to "Channels", "playlists" to "Playlists").forEach { (value, label) ->
-                FilterChip(
-                    selected = filter == value,
-                    onClick = { vm.selectFilter(value) },
-                    label = { Text(label) },
-                    shape = RoundedCornerShape(8.dp),
-                    colors = FilterChipDefaults.filterChipColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        labelColor = MaterialTheme.colorScheme.onSurface,
-                        selectedContainerColor = MaterialTheme.colorScheme.onSurface,
-                        selectedLabelColor = MaterialTheme.colorScheme.background
+        if (searching) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                    .padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf("videos" to "Videos", "channels" to "Channels", "playlists" to "Playlists").forEach { (value, label) ->
+                    FrameFilterChip(
+                        label = label,
+                        selected = filter == value,
+                        onClick = { vm.selectFilter(value) }
                     )
-                )
+                }
             }
         }
-        androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        LazyColumn(Modifier.weight(1f)) {
+        LazyColumn(Modifier.weight(1f).navigationBarsPadding()) {
             if (query.isBlank()) {
                 if (recent.isNotEmpty()) {
-                    item {
+                    item(key = "recent-header") {
                         Row(
-                            Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 0.dp),
-                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                            Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 "Recent searches",
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                                modifier = Modifier.weight(1f).padding(top = 8.dp, bottom = 6.dp)
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f).padding(vertical = 8.dp)
                             )
                             TextButton(onClick = vm::clearRecentSearches) { Text("Clear all") }
                         }
                     }
                     items(recent, key = { it.id }) { item ->
-                        ListItem(
-                            headlineContent = { Text(item.query) },
-                            leadingContent = { Icon(Icons.Default.Search, contentDescription = null) },
-                            trailingContent = {
-                                IconButton(onClick = { vm.removeRecentSearch(item.query) }) {
-                                    Icon(Icons.Default.Clear, contentDescription = "Remove recent search")
-                                }
-                            },
-                            modifier = Modifier.clickable { vm.useSuggestion(item.query) }
-                        )
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 3.dp)
+                                .clip(RoundedCornerShape(18.dp))
+                                .clickable { chooseSuggestion(item.query) }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Surface(
+                                modifier = Modifier.size(40.dp),
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh
+                            ) {
+                                Icon(
+                                    Icons.Default.Search,
+                                    contentDescription = null,
+                                    modifier = Modifier.padding(10.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Text(item.query, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            IconButton(onClick = { vm.removeRecentSearch(item.query) }) {
+                                Icon(Icons.Default.Clear, contentDescription = "Remove recent search")
+                            }
+                        }
                     }
                 } else {
-                    item {
-                        Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Search videos, channels and playlists", style = MaterialTheme.typography.titleMedium)
-                            Text("Your search history stays on this device.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    item(key = "search-empty") {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(24.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow
+                            ) {
+                                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("Search FrameTube", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        "Find videos, channels and playlists. Suggestions appear as you type, and your recent searches stay on this device.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             } else if (!searching) {
                 if (suggestions.isNotEmpty()) {
                     items(suggestions, key = { it }) { suggestion ->
-                        ListItem(
-                            headlineContent = { Text(suggestion) },
-                            leadingContent = { Icon(Icons.Default.Search, contentDescription = null) },
-                            modifier = Modifier.clickable { vm.useSuggestion(suggestion) }
-                        )
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 3.dp)
+                                .clip(RoundedCornerShape(18.dp))
+                                .clickable { chooseSuggestion(suggestion) }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Surface(
+                                modifier = Modifier.size(40.dp),
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh
+                            ) {
+                                Icon(
+                                    Icons.Default.Search,
+                                    contentDescription = null,
+                                    modifier = Modifier.padding(10.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Text(suggestion, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 } else {
-                    item { Text("Press Enter to search.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(18.dp)) }
+                    item(key = "search-submit") {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                            shape = RoundedCornerShape(24.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow
+                        ) {
+                            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text("Ready to search", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    "Press Enter or tap below to search for “${query.trim()}”.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Button(onClick = submitSearch, shape = CircleShape) { Text("Search") }
+                            }
+                        }
+                    }
                 }
             } else {
                 if (loading && online.items.isEmpty() && online.channels.isEmpty() && online.playlists.isEmpty()) {
-                    item {
-                        Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
-                            CircularProgressIndicator()
+                    item(key = "search-loading") {
+                        Column(
+                            Modifier.fillMaxWidth().padding(36.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            CircularProgressIndicator(strokeWidth = 3.dp)
+                            Text("Searching…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 } else if (error != null && online.items.isEmpty() && online.channels.isEmpty() && online.playlists.isEmpty()) {
-                    item {
-                        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(error.orEmpty(), color = MaterialTheme.colorScheme.error)
-                            Button(onClick = vm::searchNow) { Text("Try again") }
+                    item(key = "search-error") {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                            shape = RoundedCornerShape(24.dp),
+                            color = MaterialTheme.colorScheme.errorContainer
+                        ) {
+                            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("Search failed", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onErrorContainer)
+                                Text(error.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer)
+                                Button(onClick = vm::searchNow, shape = CircleShape) { Text("Try again") }
+                            }
                         }
                     }
                 } else when (filter) {
                     "channels" -> {
-                        if (online.channels.isEmpty()) item { Text("No channels found.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(18.dp)) }
+                        if (online.channels.isEmpty()) item(key = "no-channels") {
+                            SearchMessagePanel("No channels found", "Try a different name or check the spelling.")
+                        }
                         items(online.channels, key = { it.url }) { channel ->
-                            ListItem(
-                                headlineContent = { Text(channel.title, maxLines = 2) },
+                            FrameListCard(
+                                onClick = { onOpenChannel(channel.url) },
+                                onClickLabel = "Open channel",
+                                headlineContent = { Text(channel.title, maxLines = 2, style = MaterialTheme.typography.titleMedium) },
                                 supportingContent = { Text("YouTube channel") },
                                 leadingContent = {
                                     if (!channel.thumbnailUrl.isNullOrBlank()) AsyncImage(
                                         model = channel.thumbnailUrl, contentDescription = null,
-                                        modifier = Modifier.size(48.dp).clip(CircleShape)
-                                    ) else Icon(Icons.Default.AccountCircle, null)
-                                },
-                                modifier = Modifier.clickable { onOpenChannel(channel.url) }
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.size(46.dp).clip(CircleShape)
+                                    ) else Surface(Modifier.size(46.dp), shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
+                                        Icon(Icons.Default.AccountCircle, null, modifier = Modifier.padding(10.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                                    }
+                                }
                             )
                         }
                     }
                     "playlists" -> {
-                        if (online.playlists.isEmpty()) item { Text("No playlists found.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(18.dp)) }
+                        if (online.playlists.isEmpty()) item(key = "no-playlists") {
+                            SearchMessagePanel("No playlists found", "Try a different title or switch to Videos.")
+                        }
                         items(online.playlists, key = { it.url }) { playlist ->
-                            ListItem(
-                                headlineContent = { Text(playlist.title, maxLines = 2) },
-                                supportingContent = { Text("YouTube playlist") },
-                                leadingContent = {
-                                    if (!playlist.thumbnailUrl.isNullOrBlank()) VideoThumbnail(playlist.thumbnailUrl, Modifier.size(112.dp, 63.dp))
-                                    else Icon(Icons.Default.List, null)
-                                },
-                                modifier = Modifier.clickable {
+                            FrameListCard(
+                                onClick = {
                                     runCatching {
                                         context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(playlist.url)))
+                                    }
+                                },
+                                onClickLabel = "Open playlist on YouTube",
+                                headlineContent = { Text(playlist.title, maxLines = 2, style = MaterialTheme.typography.titleMedium) },
+                                supportingContent = { Text("YouTube playlist") },
+                                leadingContent = {
+                                    if (!playlist.thumbnailUrl.isNullOrBlank()) VideoThumbnail(playlist.thumbnailUrl, Modifier.size(108.dp, 62.dp))
+                                    else Surface(Modifier.size(108.dp, 62.dp), shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                                        Icon(Icons.Default.List, null, modifier = Modifier.padding(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                             )
                         }
                     }
                     else -> {
-                        if (online.items.isEmpty()) item { Text("No videos found.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(18.dp)) }
+                        if (online.items.isEmpty()) item(key = "no-videos") {
+                            SearchMessagePanel("No videos found", "Try a different word, or check Channels and Playlists.")
+                        }
                         items(online.items, key = { it.videoId }) { result ->
                             VideoRow(
                                 app.frame.video.data.local.VideoEntity(
@@ -614,19 +773,40 @@ fun SearchScreen(
                     }
                 }
                 if (online.nextPageToken != null) {
-                    item {
-                        Button(onClick = vm::loadMore, enabled = !loadingMore, modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp)) {
-                            if (loadingMore) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                            else Text("Load more")
+                    item(key = "search-load-more") {
+                        Button(
+                            onClick = vm::loadMore,
+                            enabled = !loadingMore,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).height(46.dp),
+                            shape = CircleShape
+                        ) {
+                            if (loadingMore) {
+                                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                                Text("Loading…", modifier = Modifier.padding(start = 8.dp))
+                            } else Text("Load more")
                         }
                     }
                 }
-                item {
-                    androidx.compose.material3.HorizontalDivider(Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
-                    Text("Saved in your library", style = MaterialTheme.typography.titleMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = Modifier.padding(start = 16.dp, top = 18.dp, bottom = 6.dp))
+                item(key = "saved-header") {
+                    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 18.dp, bottom = 6.dp)) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                        Text(
+                            "Saved in your library",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(top = 16.dp)
+                        )
+                    }
                 }
                 if (libraryItems.itemCount == 0) {
-                    item { Text("No saved videos match this search.", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) }
+                    item(key = "saved-empty") {
+                        Text(
+                            "No saved videos match this search.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                        )
+                    }
                 } else {
                     items(count = libraryItems.itemCount) { index -> libraryItems[index]?.let { VideoRow(it, onOpenVideo) } }
                 }
@@ -648,11 +828,11 @@ fun SubscriptionsScreen(
 
     Column(Modifier.fillMaxSize()) {
         Row(
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 2.dp),
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Subscriptions", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text("Subscriptions", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                 Text(
                     "Latest uploads from your channels",
                     style = MaterialTheme.typography.bodySmall,
@@ -667,19 +847,19 @@ fun SubscriptionsScreen(
 
         if (channels.isNotEmpty()) {
             LazyRow(
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 items(channels.size) { index ->
                     val channel = channels[index]
                         Column(
-                            Modifier.width(68.dp).clickable { onOpenChannel(channel.id) },
+                            Modifier.width(70.dp).clickable { onOpenChannel(channel.id) },
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                            verticalArrangement = Arrangement.spacedBy(7.dp)
                         ) {
                             Box(
-                                Modifier.size(56.dp).clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                                Modifier.size(60.dp).clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (!channel.thumbnailUrl.isNullOrBlank()) {
@@ -711,7 +891,7 @@ fun SubscriptionsScreen(
             )
         }
 
-        androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        androidx.compose.material3.HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
 
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
@@ -737,18 +917,20 @@ fun SubscriptionsScreen(
             )
             else -> LazyColumn(
                 Modifier.fillMaxSize(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 12.dp, end = 12.dp, bottom = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(feed.videos, key = { it.videoId }) { video ->
                     Row(
-                        Modifier.fillMaxWidth().clickable { onOpenVideo(video.videoId) },
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                            .clickable { onOpenVideo(video.videoId) }
+                            .padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.Top
                     ) {
                         Box(
-                            Modifier.width(148.dp).height(84.dp).clip(RoundedCornerShape(8.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                            Modifier.width(150.dp).height(86.dp).clip(RoundedCornerShape(15.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                         ) {
                             if (!video.thumbnailUrl.isNullOrBlank()) {
                                 AsyncImage(
@@ -763,9 +945,9 @@ fun SubscriptionsScreen(
                                     else "%d:%02d".format(duration / 60L, duration % 60L)
                                 Text(
                                     label,
-                                    modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp)
-                                        .background(Color.Black.copy(alpha = 0.88f), RoundedCornerShape(3.dp))
-                                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                                    modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp)
+                                        .background(Color.Black.copy(alpha = 0.8f), RoundedCornerShape(7.dp))
+                                        .padding(horizontal = 6.dp, vertical = 2.dp),
                                     color = Color.White,
                                     style = MaterialTheme.typography.labelSmall
                                 )
@@ -777,14 +959,14 @@ fun SubscriptionsScreen(
                         ) {
                             Text(
                                 video.title?.takeIf { it.isNotBlank() } ?: "YouTube video",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
                                 maxLines = 3,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 video.channelName ?: "Subscribed channel",
-                                style = MaterialTheme.typography.bodySmall,
+                                style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis

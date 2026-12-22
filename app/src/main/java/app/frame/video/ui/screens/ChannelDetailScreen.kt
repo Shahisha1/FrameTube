@@ -2,6 +2,8 @@ package app.frame.video.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,8 +31,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.frame.video.domain.provider.VideoMetadataResult
 import app.frame.video.ui.viewmodel.ChannelDetailViewModel
+import app.frame.video.ui.components.FrameFilterChip
 import coil.compose.AsyncImage
 import java.util.Locale
 
@@ -97,7 +98,8 @@ fun ChannelDetailScreen(
                         model = profile.bannerUrl,
                         contentDescription = "Channel banner",
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxWidth().height(112.dp)
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
+                            .height(132.dp).clip(RoundedCornerShape(24.dp))
                     )
                 }
                 Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
@@ -116,7 +118,7 @@ fun ChannelDetailScreen(
                         } else {
                             Box(
                                 Modifier.size(82.dp).clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                             )
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -162,17 +164,26 @@ fun ChannelDetailScreen(
                     }
                     Button(
                         onClick = vm::toggleSubscription,
-                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 10.dp)
+                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 6.dp).height(46.dp),
+                        shape = CircleShape,
+                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                            containerColor = if (subscribed) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.primary,
+                            contentColor = if (subscribed) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onPrimary
+                        )
                     ) {
                         Text(if (subscribed) "Subscribed" else "Subscribe")
                     }
                 }
-                TabRow(selectedTabIndex = safeTab, containerColor = MaterialTheme.colorScheme.background) {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                        .padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     tabs.forEachIndexed { index, tab ->
-                        Tab(
+                        FrameFilterChip(
+                            label = tab.title,
                             selected = safeTab == index,
-                            onClick = { selectedTab = index },
-                            text = { Text(tab.title, fontWeight = FontWeight.SemiBold) }
+                            onClick = { selectedTab = index }
                         )
                     }
                 }
@@ -276,8 +287,8 @@ private fun ChannelHomeTab(
                         ) {
                             Box(
                                 Modifier.fillMaxWidth().aspectRatio(0.6f)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                             ) {
                                 if (!short.thumbnailUrl.isNullOrBlank()) {
                                     AsyncImage(
@@ -328,8 +339,8 @@ private fun ChannelShortsTab(
             ) {
                 Box(
                     Modifier.fillMaxWidth().aspectRatio(9f / 16f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 ) {
                     if (!short.thumbnailUrl.isNullOrBlank()) {
                         AsyncImage(

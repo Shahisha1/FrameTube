@@ -10,6 +10,26 @@ import org.schabi.newpipe.extractor.comments.CommentsInfo
 import org.schabi.newpipe.extractor.comments.CommentsInfoItem
 import java.io.IOException
 
+private val commentsBreakTag = Regex("(?i)<br\\s*/?>|&lt;br\\s*/?&gt;")
+private val commentsFormattingTag = Regex("(?i)</?(?:a|b|i|u|em|strong|span|font)(?:\\s[^>]*)?>")
+
+internal fun cleanCommentText(text: String?): String {
+    var cleaned = commentsBreakTag.replace(text.orEmpty(), "\n")
+    cleaned = commentsFormattingTag.replace(cleaned, "")
+    cleaned = cleaned
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&apos;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&amp;", "&")
+    return cleaned
+        .replace("\r\n", "\n")
+        .replace(Regex("[ \\t]*\n[ \\t]*"), "\n")
+        .replace(Regex("\n{3,}"), "\n\n")
+        .trim()
+}
+
 internal fun mapComment(
     author: String?,
     avatarUrl: String?,
@@ -19,7 +39,7 @@ internal fun mapComment(
 ): VideoComment = VideoComment(
     author = author?.trim()?.takeIf { it.isNotEmpty() } ?: "Unknown",
     avatarUrl = avatarUrl?.trim()?.takeIf { it.isNotEmpty() },
-    text = text.orEmpty().trim(),
+    text = cleanCommentText(text),
     likeCount = likeCount?.takeIf { it >= 0L },
     publishedText = publishedText?.trim()?.takeIf { it.isNotEmpty() }
 )
