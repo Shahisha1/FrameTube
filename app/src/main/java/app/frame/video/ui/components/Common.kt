@@ -179,7 +179,28 @@ fun VideoRow(
                 }
                 if (!metadataLine.isNullOrBlank()) Text(metadataLine, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            trailingContent?.invoke()
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                VideoMenuButton(video.id, title, thumbnail)
+                trailingContent?.invoke()
+            }
         }
     }
+}
+/** Formats ISO timestamps from YouTube into a short readable date. */
+fun formatDisplayDate(raw: String?): String? {
+    val text = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    if (!text.contains('T')) return text
+    val formatter = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault())
+    return runCatching {
+        val instant = if (text.endsWith("Z")) Instant.parse(text) else OffsetDateTime.parse(text).toInstant()
+        formatter.withZone(ZoneId.systemDefault()).format(instant)
+    }.recoverCatching {
+        LocalDate.parse(text.substringBefore('T')).format(formatter)
+    }.getOrDefault(text)
+}
+
+fun openOnYouTube(context: Context, videoId: String) {
+    try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=$videoId")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (_: ActivityNotFoundException) { }
 }
