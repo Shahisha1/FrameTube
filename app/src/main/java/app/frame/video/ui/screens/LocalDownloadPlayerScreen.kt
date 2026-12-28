@@ -75,10 +75,9 @@ fun LocalDownloadPlayerScreen(videoId: String, store: DownloadStore, onBack: () 
         Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text("OFFLINE PLAYBACK", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
         Box(
             Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(22.dp))
+                .clip(RoundedCornerShape(16.dp))
                 .background(androidx.compose.ui.graphics.Color.Black)
         ) {
             AndroidView(
@@ -87,6 +86,7 @@ fun LocalDownloadPlayerScreen(videoId: String, store: DownloadStore, onBack: () 
                 modifier = Modifier.fillMaxSize()
             )
         }
+        Text(item?.title.orEmpty(), style = MaterialTheme.typography.titleSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
         Button(onClick = onBack, modifier = Modifier.fillMaxWidth().height(48.dp), shape = CircleShape) {
             Text("Back to downloads")
         }

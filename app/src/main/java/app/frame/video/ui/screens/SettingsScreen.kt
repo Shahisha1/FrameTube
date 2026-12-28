@@ -110,7 +110,11 @@ fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(22.dp)
     ) {
         SettingsSection("Appearance") {
-            SettingSwitch("Dark theme", "Use Frame's ink surfaces and warm accent.", darkTheme, onCheckedChange = onToggleTheme)
+            Text("Theme", style = MaterialTheme.typography.titleSmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FrameFilterChip("Light", selected = !darkTheme, onClick = { onToggleTheme(false) })
+                FrameFilterChip("Dark", selected = darkTheme, onClick = { onToggleTheme(true) })
+            }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             SettingSwitch(
                 "Dynamic color",
