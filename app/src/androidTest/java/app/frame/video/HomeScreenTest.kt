@@ -45,19 +45,23 @@ private class FakeVideos : VideoProvider {
     override val providerId = "test"
     var offline = false
     var gate: CompletableDeferred<Unit>? = null
+    var paged = false
 
     override suspend fun getVideoMetadata(videoId: String) = video(videoId, videoId)
 
     override suspend fun searchVideos(query: String, pageToken: String?, contentFilter: String?): VideoSearchResult {
         gate?.await()
         if (offline) return VideoSearchResult(emptyList(), null, "You are offline.")
+        if (pageToken == "older") return VideoSearchResult(
+            listOf(video("popular0", "Popular 0"), video("older", "An older video")), null
+        )
         val items = when (query) {
             "popular videos" -> (0..9).map { video("popular$it", "Popular $it") }
             "trending videos" -> (0..9).map { video("trending$it", "Trending $it") }
             "music videos" -> listOf(video("song", "A music result"))
             else -> emptyList()
         }
-        return VideoSearchResult(items, null)
+        return VideoSearchResult(items, if (paged && query == "popular videos") "older" else null)
     }
 }
 
@@ -143,6 +147,14 @@ class HomeScreenTest {
         waitForText("Popular 0")
         compose.onNodeWithText("Music").performClick()
         waitForText("A music result")
+    }
+
+    @Test fun loadsTheNextPageAtTheEndOfTheFeed() {
+        videos.paged = true
+        open()
+        waitForText("Popular 0")
+        scrollTo("Trending 9")
+        compose.waitUntil(15_000) { runCatching { scrollTo("An older video") }.isSuccess }
     }
 
     @Test fun keepsScrollPositionAcrossTabSwitchAndOnlyScrollsUpOnRequest() {
