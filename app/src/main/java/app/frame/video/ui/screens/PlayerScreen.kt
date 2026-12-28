@@ -939,6 +939,7 @@ private fun ExoSurface(
                     this.player = player
                     useController = false
                     setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+                    keepScreenOn = true
                 }
             },
             update = { it.player = player },
