@@ -212,8 +212,8 @@ fun FrameApp(
             if (!isShortsDestination && !isSearchDestination && !isWatchDestination) {
                 if (isRootDestination) {
                     Row(
-                        Modifier.fillMaxWidth().statusBarsPadding()
-                            .height(72.dp).padding(start = 16.dp, end = 4.dp),
+                        Modifier.fillMaxWidth().height(72.dp).statusBarsPadding()
+                            .padding(start = 16.dp, end = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
