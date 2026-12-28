@@ -42,6 +42,8 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Schedule
@@ -767,6 +769,8 @@ private fun ExoSurface(
     var durationMs by remember(player) { mutableStateOf(0L) }
     var scrubbing by remember(player) { mutableStateOf(false) }
     var controlsVisible by remember(player) { mutableStateOf(true) }
+    var controlsLocked by remember(player) { mutableStateOf(false) }
+    var temporarySpeedActive by remember(player) { mutableStateOf(false) }
     var showTrackSettings by remember(player) { mutableStateOf(false) }
     var showSleepTimer by remember(player) { mutableStateOf(false) }
     val sessionState by session.state.collectAsStateWithLifecycle()
@@ -850,8 +854,8 @@ private fun ExoSurface(
             delay(500)
         }
     }
-    LaunchedEffect(controlsVisible, isPlaying) {
-        if (controlsVisible && isPlaying) {
+    LaunchedEffect(controlsVisible, isPlaying, controlsLocked) {
+        if (controlsVisible && isPlaying && !controlsLocked) {
             delay(2_600)
             controlsVisible = false
         }
@@ -913,8 +917,8 @@ private fun ExoSurface(
         )
         if (!isInPip) Box(
             Modifier.fillMaxSize()
-                .pointerInput(player, videoId, playerSize) {
-                    if (playerSize.width <= 0 || playerSize.height <= 0) return@pointerInput
+                .pointerInput(player, videoId, playerSize, controlsLocked) {
+                    if (controlsLocked || playerSize.width <= 0 || playerSize.height <= 0) return@pointerInput
                     var totalDx = 0f
                     var totalDy = 0f
                     var axis = 0
@@ -1012,24 +1016,45 @@ private fun ExoSurface(
                         }
                     )
                 }
-                .pointerInput(player, videoId, playerSize) {
-                    detectTapGestures(
-                        onDoubleTap = { tapOffset ->
-                            if (tapOffset.x < playerSize.width / 2f) {
-                                player.seekBack()
-                                dragHint = "−10 seconds"
-                            } else {
-                                player.seekForward()
-                                dragHint = "+10 seconds"
-                            }
-                            controlsVisible = true
-                        },
-                        onTap = { controlsVisible = !controlsVisible }
-                    )
+                .pointerInput(player, videoId, playerSize, controlsLocked) {
+                    if (controlsLocked) {
+                        detectTapGestures(onTap = { controlsVisible = true })
+                    } else {
+                        detectTapGestures(
+                            onPress = {
+                                val original = player.playbackParameters
+                                try {
+                                    tryAwaitRelease()
+                                } finally {
+                                    if (temporarySpeedActive) {
+                                        player.playbackParameters = PlaybackParameters(original.speed, original.pitch)
+                                        temporarySpeedActive = false
+                                    }
+                                }
+                            },
+                            onLongPress = {
+                                val current = player.playbackParameters
+                                player.playbackParameters = PlaybackParameters(2f, current.pitch)
+                                temporarySpeedActive = true
+                                controlsVisible = true
+                            },
+                            onDoubleTap = { tapOffset ->
+                                if (tapOffset.x < playerSize.width / 2f) {
+                                    player.seekBack()
+                                    dragHint = "−10 seconds"
+                                } else {
+                                    player.seekForward()
+                                    dragHint = "+10 seconds"
+                                }
+                                controlsVisible = true
+                            },
+                            onTap = { controlsVisible = !controlsVisible }
+                        )
+                    }
                 }
         )
         AnimatedVisibility(
-            visible = controlsVisible && !isInPip,
+            visible = (controlsVisible || controlsLocked) && !isInPip,
             enter = fadeIn(animationSpec = tween(140)),
             exit = fadeOut(animationSpec = tween(110))
         ) {
@@ -1042,6 +1067,19 @@ private fun ExoSurface(
                     )
                 )
             )
+            if (controlsLocked) {
+                Box(
+                    Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.24f)),
+                    contentAlignment = Alignment.TopEnd
+                ) {
+                    IconButton(
+                        onClick = { controlsLocked = false; controlsVisible = true },
+                        modifier = Modifier.padding(8.dp).background(Color.Black.copy(alpha = 0.58f), CircleShape)
+                    ) {
+                        Icon(Icons.Default.LockOpen, contentDescription = "Unlock player controls", tint = Color.White)
+                    }
+                }
+            } else {
             IconButton(
                 onClick = onBack,
                 modifier = Modifier.align(Alignment.TopStart).padding(8.dp)
@@ -1059,6 +1097,9 @@ private fun ExoSurface(
                 }
                 IconButton(onClick = { showSleepTimer = true }) {
                     Icon(Icons.Default.Schedule, contentDescription = "Sleep timer", tint = Color.White)
+                }
+                IconButton(onClick = { controlsLocked = true; controlsVisible = true }) {
+                    Icon(Icons.Default.Lock, contentDescription = "Lock player controls", tint = Color.White)
                 }
                 if (onEnterPip != null) {
                     IconButton(onClick = onEnterPip) {
@@ -1141,6 +1182,17 @@ private fun ExoSurface(
                 }
             }
             }
+            }
+        }
+        if (temporarySpeedActive && !isInPip) {
+            Text(
+                "2×",
+                modifier = Modifier.align(Alignment.Center).background(Color.Black.copy(alpha = 0.72f), CircleShape)
+                    .padding(horizontal = 16.dp, vertical = 9.dp),
+                color = Color.White,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
         }
         dragHint?.let { hint ->
             Text(
