@@ -96,19 +96,18 @@ fun MiniPlayer(
                     onDragCancel = { scope.launch { dragX.animateTo(0f, spring()) } }
                 )
             },
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shadowElevation = 6.dp,
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        shadowElevation = 6.dp
     ) {
         Column(Modifier.fillMaxWidth()) {
             Row(
                 Modifier.fillMaxWidth().clickable(onClickLabel = "Open player", onClick = onOpen)
-                    .padding(start = 8.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Box(Modifier.size(112.dp, 63.dp).clip(RoundedCornerShape(10.dp)).background(Color.Black)) {
+                Box(Modifier.size(88.dp, 50.dp).clip(RoundedCornerShape(8.dp)).background(Color.Black)) {
                     AndroidView(
                         factory = {
                             (LayoutInflater.from(it).inflate(R.layout.mini_player_view, null) as PlayerView)

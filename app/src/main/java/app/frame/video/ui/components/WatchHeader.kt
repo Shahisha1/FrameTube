@@ -16,7 +16,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -31,136 +30,41 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.frame.video.domain.provider.VideoMetadataResult
 
-/** Title, metadata and an expandable description on the watch page. */
 @Composable
-fun WatchHeader(
-    title: String,
-    metadataLine: String?,
-    description: String?
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        Text(
-            title,
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold
-        )
-        if (!metadataLine.isNullOrBlank()) {
-            Text(
-                metadataLine,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+fun WatchHeader(title: String, metadataLine: String?, description: String?) {
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Text(title, style = MaterialTheme.typography.titleSmall.copy(fontSize = 18.sp, lineHeight = 23.sp), fontWeight = FontWeight.SemiBold)
+        if (!metadataLine.isNullOrBlank()) Text(metadataLine, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         val cleanDescription = description?.trim().orEmpty()
         if (cleanDescription.isNotEmpty()) {
             var expanded by remember(cleanDescription) { mutableStateOf(false) }
-            var hasOverflow by remember(cleanDescription) { mutableStateOf(false) }
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow
-            ) {
-                Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 2.dp)) {
-                    Text(
-                        cleanDescription,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = if (expanded) Int.MAX_VALUE else 3,
-                        overflow = TextOverflow.Ellipsis,
-                        onTextLayout = { result ->
-                            if (!expanded) hasOverflow = result.hasVisualOverflow
-                        }
-                    )
-                    if (expanded || hasOverflow) {
-                        TextButton(
-                            onClick = { expanded = !expanded },
-                            modifier = Modifier.padding(top = 0.dp)
-                        ) {
-                            Text(if (expanded) "Show less" else "Show more")
-                        }
-                    }
-                }
+            TextButton(onClick = { expanded = !expanded }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 0.dp, vertical = 0.dp)) {
+                Text(if (expanded) "Description · Show less" else "Description · Show more", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            if (expanded) Text(cleanDescription, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
 
-/** Compact related-video row backed by real metadata returned with the video. */
 @Composable
-fun RelatedVideoRow(
-    video: VideoMetadataResult,
-    onClick: () -> Unit
-) {
-    Row(
-        Modifier.fillMaxWidth().clickable(onClickLabel = "Play related video", onClick = onClick)
-            .padding(vertical = 7.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.Top
-    ) {
-        Box(
-            Modifier.width(150.dp).aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-        ) {
-            if (!video.thumbnailUrl.isNullOrBlank()) {
-                VideoThumbnail(video.thumbnailUrl, Modifier.fillMaxSize())
-            } else {
-                Icon(
-                    Icons.Default.PlayArrow,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.align(Alignment.Center)
-                )
-            }
+fun RelatedVideoRow(video: VideoMetadataResult, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Play related video", onClick = onClick).padding(vertical = 7.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+        Box(Modifier.width(150.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
+            if (!video.thumbnailUrl.isNullOrBlank()) VideoThumbnail(video.thumbnailUrl, Modifier.fillMaxSize())
+            else Icon(Icons.Default.PlayArrow, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.Center))
             video.durationSeconds?.takeIf { it > 0L }?.let { total ->
-                val label = if (total >= 3_600L) {
-                    "%d:%02d:%02d".format(total / 3_600, (total % 3_600) / 60, total % 60)
-                } else {
-                    "%d:%02d".format(total / 60, total % 60)
-                }
-                Text(
-                    label,
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp)
-                        .background(Color.Black.copy(alpha = 0.8f), RoundedCornerShape(7.dp))
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                    color = Color.White,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold
-                )
+                val label = if (total >= 3_600L) "%d:%02d:%02d".format(total / 3_600, (total % 3_600) / 60, total % 60) else "%d:%02d".format(total / 60, total % 60)
+                Text(label, modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).background(Color.Black.copy(alpha = 0.8f), RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp), color = Color.White, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
             }
         }
         Column(Modifier.weight(1f).padding(top = 1.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(
-                video.title?.takeIf { it.isNotBlank() } ?: "Untitled video",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            video.channelName?.takeIf { it.isNotBlank() }?.let { channel ->
-                Text(
-                    channel,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            val meta = listOfNotNull(
-                video.viewCount?.takeIf { it >= 0L }?.let { "${compactRelatedCount(it)} views" },
-                formatDisplayDate(video.textualUploadDate)
-            ).joinToString(" · ")
-            if (meta.isNotBlank()) {
-                Text(
-                    meta,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+            Text(video.title?.takeIf { it.isNotBlank() } ?: "Untitled video", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            video.channelName?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            val meta = listOfNotNull(video.viewCount?.takeIf { it >= 0L }?.let { "${compactRelatedCount(it)} views" }, formatDisplayDate(video.textualUploadDate)).joinToString(" · ")
+            if (meta.isNotBlank()) Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         VideoMenuButton(video.videoId, video.title ?: "Untitled video", video.thumbnailUrl)
     }

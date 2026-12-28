@@ -55,10 +55,10 @@ fun ImportScreen(vm: ImportViewModel, onOpenLibrary: () -> Unit) {
                 )
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(24.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surface
                 ) {
-                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Importing the same archive again", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Text(
                             "No duplicates. Playlists are replaced by the new export. Subscriptions, history and videos are only added to; items you removed in YouTube stay until you delete library data in Settings.",
@@ -111,7 +111,7 @@ fun ImportScreen(vm: ImportViewModel, onOpenLibrary: () -> Unit) {
                     shape = RoundedCornerShape(24.dp),
                     color = MaterialTheme.colorScheme.errorContainer
                 ) {
-                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Import problem", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onErrorContainer)
                         Text(s.message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer)
                         OutlinedButton(onClick = vm::reset, shape = CircleShape) { Text("Try again") }
@@ -126,8 +126,8 @@ fun ImportScreen(vm: ImportViewModel, onOpenLibrary: () -> Unit) {
 private fun ResultCounts(r: TakeoutImportResult) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface
     ) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             CountRow("Subscriptions", r.subscriptions)

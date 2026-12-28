@@ -210,7 +210,39 @@ fun FrameApp(
         contentWindowInsets = if (isShortsDestination) androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0) else androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
         topBar = {
             if (!isShortsDestination && !isSearchDestination && !isWatchDestination) {
-                Row(
+                if (isRootDestination) {
+                    Row(
+                        Modifier.fillMaxWidth().height(72.dp).statusBarsPadding()
+                            .padding(start = 16.dp, end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                            Text("frame", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurface, letterSpacing = (-0.8).sp)
+                            Text("tube", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = Color(0xFFFF5C7A), letterSpacing = (-0.8).sp)
+                        }
+                        IconButton(onClick = { nav.navigate(Routes.DOWNLOADS) }, modifier = Modifier.size(44.dp)) {
+                            Icon(Icons.Default.Download, contentDescription = "Downloads")
+                        }
+                        IconButton(onClick = { nav.navigate(Routes.HISTORY) }, modifier = Modifier.size(44.dp)) {
+                            Icon(Icons.Default.Refresh, contentDescription = "History")
+                        }
+                        Box {
+                            IconButton(onClick = { topMenuExpanded = true }, modifier = Modifier.size(44.dp)) {
+                                Icon(Icons.Default.MoreVert, contentDescription = "More options")
+                            }
+                            FrameMenu(topMenuExpanded, { topMenuExpanded = false }) {
+                                fun open(route: String) { topMenuExpanded = false; nav.navigate(route) }
+                                FrameMenuItem("Subscriptions", Icons.Default.Subscriptions) { open(Routes.SUBSCRIPTIONS) }
+                                FrameMenuItem("Playlists", Icons.Default.VideoLibrary) { open(Routes.PLAYLISTS) }
+                                FrameMenuItem("Watch history", Icons.Default.Refresh) { open(Routes.HISTORY) }
+                                FrameMenuItem("Liked videos", Icons.Default.Favorite) { open(Routes.LIKED) }
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                FrameMenuItem("Settings", Icons.Default.Settings) { open(Routes.SETTINGS) }
+                            }
+                        }
+                    }
+                } else {
+                    Row(
                     Modifier.fillMaxWidth().statusBarsPadding()
                         .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -287,13 +319,14 @@ fun FrameApp(
                         }
                     }
                 }
+                }
             }
         },
         bottomBar = {
             if (showMiniPlayer || showNavigation) {
                 Column(
                     Modifier.fillMaxWidth().navigationBarsPadding()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(horizontal = 0.dp, vertical = 0.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     var lastMiniEntry by remember { mutableStateOf(miniEntry) }
@@ -320,13 +353,13 @@ fun FrameApp(
                             }
                         }
                     }
-                    if (showNavigation) Box(Modifier.fillMaxWidth().height(80.dp)) {
+                    if (showNavigation) Box(Modifier.fillMaxWidth().height(72.dp)) {
                         Surface(
-                            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(64.dp),
-                            shape = RoundedCornerShape(32.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(72.dp),
+                            shape = RoundedCornerShape(0.dp),
+                            color = MaterialTheme.colorScheme.surface,
                             contentColor = MaterialTheme.colorScheme.onSurface,
-                            shadowElevation = 6.dp
+                            shadowElevation = 0.dp
                         ) {
                             BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 5.dp)) {
                             val slot = maxWidth / items.size
@@ -419,7 +452,7 @@ fun FrameApp(
                             }
                         }
                         Box(
-                            Modifier.align(Alignment.TopCenter).size(56.dp)
+                            Modifier.align(Alignment.TopCenter).size(52.dp)
                                 .shadow(8.dp, CircleShape)
                                 .clip(CircleShape)
                                 .background(MaterialTheme.colorScheme.primary)
@@ -507,7 +540,13 @@ fun FrameApp(
                         onOpenChannel = { nav.navigate(Routes.channel(it)) },
                         onOpenPlaylist = { nav.navigate(Routes.playlist(it)) },
                         onPlayDownload = { id -> nav.navigate(Routes.localPlayer(id)) },
-                        onSearch = { openSearch() }
+                        onSearch = { openSearch() },
+                        onOpenDownloads = { nav.navigate(Routes.DOWNLOADS) },
+                        onOpenHistory = { nav.navigate(Routes.HISTORY) },
+                        onOpenLiked = { nav.navigate(Routes.LIKED) },
+                        onOpenPlaylists = { nav.navigate(Routes.PLAYLISTS) },
+                        onOpenSubscriptions = { nav.navigate(Routes.SUBSCRIPTIONS) },
+                        onOpenSettings = { nav.navigate(Routes.SETTINGS) }
                     )
                 }
                 composable(Routes.PLAYLISTS) { PlaylistsScreen(library, onOpenPlaylist = { nav.navigate(Routes.playlist(it)) }, onSearch = { openSearch() }) }

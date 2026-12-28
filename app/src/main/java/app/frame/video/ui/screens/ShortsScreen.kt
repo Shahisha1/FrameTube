@@ -350,7 +350,6 @@ private fun ShortsActivePage(
         Column(
             Modifier.align(Alignment.BottomStart).fillMaxWidth(0.74f)
                 .navigationBarsPadding()
-                .background(Color.Black.copy(alpha = 0.32f), RoundedCornerShape(topEnd = 22.dp))
                 .padding(start = 16.dp, end = 14.dp, top = 14.dp, bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
@@ -400,60 +399,39 @@ private fun ShortsActivePage(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                IconToggleButton(
-                    checked = liked,
-                    modifier = Modifier.background(Color.Black.copy(alpha = 0.30f), CircleShape),
-                    onCheckedChange = { requested ->
-                        scope.launch {
-                            try {
-                                library.ensureVideo(video.videoId, video.title, video.thumbnailUrl)
-                                library.setLiked(video.videoId, requested)
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (_: Exception) { }
-                        }
+                Box(Modifier.background(Color.Black.copy(alpha = 0.45f), CircleShape).clickable {
+                    scope.launch {
+                        try {
+                            library.ensureVideo(video.videoId, video.title, video.thumbnailUrl)
+                            library.setLiked(video.videoId, !liked)
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) { }
                     }
-                ) {
-                    Icon(
-                        if (liked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                        contentDescription = if (liked) "Unlike Short" else "Like Short",
-                        tint = if (liked) Color(0xFFFF5A70) else Color.White
-                    )
+                }.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                    Text(if (liked) "Liked" else "Like", color = Color.White, style = MaterialTheme.typography.labelMedium)
                 }
-                Text("Like", color = Color.White, style = MaterialTheme.typography.labelSmall)
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                IconButton(
-                    onClick = { showPlaylistPicker = true },
-                    modifier = Modifier.background(Color.Black.copy(alpha = 0.30f), CircleShape)
-                ) {
-                    Icon(Icons.Default.PlaylistAdd, contentDescription = "Save to playlist", tint = Color.White)
+                Box(Modifier.background(Color.Black.copy(alpha = 0.45f), CircleShape).clickable { showPlaylistPicker = true }.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                    Text("Save", color = Color.White, style = MaterialTheme.typography.labelMedium)
                 }
-                Text("Save", color = Color.White, style = MaterialTheme.typography.labelSmall)
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                IconButton(
-                    onClick = {
-                        val intent = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_TEXT, "https://www.youtube.com/watch?v=${video.videoId}")
-                        }
-                        context.startActivity(Intent.createChooser(intent, "Share Short"))
-                    },
-                    modifier = Modifier.background(Color.Black.copy(alpha = 0.30f), CircleShape)
-                ) {
-                    Icon(Icons.Default.Share, contentDescription = "Share Short", tint = Color.White)
+                Box(Modifier.background(Color.Black.copy(alpha = 0.45f), CircleShape).clickable {
+                    val intent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, "https://www.youtube.com/watch?v=${video.videoId}")
+                    }
+                    context.startActivity(Intent.createChooser(intent, "Share Short"))
+                }.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                    Text("Share", color = Color.White, style = MaterialTheme.typography.labelMedium)
                 }
-                Text("Share", color = Color.White, style = MaterialTheme.typography.labelSmall)
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                IconButton(
-                    onClick = { onOpenVideo(video.videoId) },
-                    modifier = Modifier.background(Color.Black.copy(alpha = 0.30f), CircleShape)
-                ) {
-                    Icon(Icons.Default.Info, contentDescription = "Video details", tint = Color.White)
+                Box(Modifier.background(Color.Black.copy(alpha = 0.45f), CircleShape).clickable { onOpenVideo(video.videoId) }.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                    Text("Details", color = Color.White, style = MaterialTheme.typography.labelMedium)
                 }
-                Text("Details", color = Color.White, style = MaterialTheme.typography.labelSmall)
             }
             VideoMenuButton(
                 video.videoId, video.title ?: "Short video", video.thumbnailUrl,
