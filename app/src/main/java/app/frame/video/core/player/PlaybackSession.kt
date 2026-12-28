@@ -125,7 +125,7 @@ class PlaybackSession(
                 .build(),
             true
         )
-        player.setHandleAudioBecomingNoisy(true)
+        exoPlayer.setHandleAudioBecomingNoisy(true)
         player.addListener(listener)
         scope.launch {
             // Only tick the position clock while audio/video is actually playing.
