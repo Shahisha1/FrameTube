@@ -734,7 +734,7 @@ fun PlayerScreen(
     }
 }
 
-@OptIn(UnstableApi::class)
+@androidx.annotation.OptIn(markerClass = [UnstableApi::class])
 @Composable
 private fun ExoSurface(
     videoId: String,

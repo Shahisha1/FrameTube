@@ -43,7 +43,7 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-@UnstableApi
+@androidx.annotation.OptIn(markerClass = [UnstableApi::class])
 @Composable
 fun LocalDownloadPlayerScreen(videoId: String, store: DownloadStore, onBack: () -> Unit) {
     val context = LocalContext.current

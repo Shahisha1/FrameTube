@@ -57,7 +57,7 @@ data class PlaybackSessionState(
  * App-scoped playback owner shared by the normal player and Shorts.
  * Screens attach surfaces to this player; they must never release it.
  */
-@OptIn(UnstableApi::class)
+@androidx.annotation.OptIn(markerClass = [UnstableApi::class])
 class PlaybackSession(
     context: Context,
     private val providers: ProviderManager

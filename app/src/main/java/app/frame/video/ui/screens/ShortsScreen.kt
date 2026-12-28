@@ -567,7 +567,7 @@ private fun ShortsActivePage(
     }
 }
 
-@OptIn(UnstableApi::class)
+@androidx.annotation.OptIn(markerClass = [UnstableApi::class])
 @Composable
 private fun ShortsExoSurface(
     videoId: String,
