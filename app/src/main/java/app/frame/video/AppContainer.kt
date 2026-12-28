@@ -7,6 +7,7 @@ import app.frame.video.core.datastore.FramePreferences
 import app.frame.video.core.provider.FallbackPlaybackProvider
 import app.frame.video.core.provider.ProviderManager
 import app.frame.video.core.player.PlaybackSession
+import androidx.media3.common.util.UnstableApi
 import app.frame.video.core.provider.newpipe.NewPipePlaybackProvider
 import app.frame.video.core.provider.piped.PipedApi
 import app.frame.video.core.provider.piped.PipedPlaybackProvider
@@ -56,6 +57,7 @@ class AppContainer(context: Context) {
             )
         )
     }
+    @OptIn(UnstableApi::class)
     val playbackSession by lazy { PlaybackSession(appContext, providerManager) }
 }
 
