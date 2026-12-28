@@ -1,5 +1,7 @@
 package app.frame.video.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -47,12 +49,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.frame.video.domain.provider.VideoMetadataResult
+import app.frame.video.domain.provider.PlaylistSearchResult
 import app.frame.video.ui.viewmodel.ChannelDetailViewModel
 import app.frame.video.ui.components.FrameFilterChip
 import coil.compose.AsyncImage
 import java.util.Locale
 
-private enum class ChannelTabKind { HOME, VIDEOS, SHORTS }
+private enum class ChannelTabKind { HOME, VIDEOS, SHORTS, PLAYLISTS }
 
 private data class ChannelTabItem(val title: String, val kind: ChannelTabKind)
 
@@ -63,6 +66,7 @@ fun ChannelDetailScreen(
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val subscribed by vm.subscribed.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
 
     when {
         state.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -83,7 +87,8 @@ fun ChannelDetailScreen(
                 listOf(
                     ChannelTabItem("Home", ChannelTabKind.HOME),
                     ChannelTabItem("Videos", ChannelTabKind.VIDEOS),
-                    ChannelTabItem("Shorts", ChannelTabKind.SHORTS)
+                    ChannelTabItem("Shorts", ChannelTabKind.SHORTS),
+                    ChannelTabItem("Playlists", ChannelTabKind.PLAYLISTS)
                 )
             }
             var selectedTab by remember(profile.id) { mutableStateOf(0) }
@@ -222,10 +227,33 @@ fun ChannelDetailScreen(
                                     onClick = { onOpenVideo(video.videoId) }
                                 )
                             }
+                            if (state.videosNextPage != null || state.loadingMoreTab == "videos") {
+                                item(key = "channel-videos-more") {
+                                    ChannelLoadMore(
+                                        loading = state.loadingMoreTab == "videos",
+                                        error = if (state.loadingMoreTab == null) state.loadMoreError else null,
+                                        onLoad = { vm.loadMore("videos") }
+                                    )
+                                }
+                            }
                         }
                         ChannelTabKind.SHORTS -> ChannelShortsTab(
                             shorts = state.shorts,
+                            loadingMore = state.loadingMoreTab == "shorts",
+                            hasMore = state.shortsNextPage != null,
+                            error = if (state.loadingMoreTab == null) state.loadMoreError else null,
+                            onLoadMore = { vm.loadMore("shorts") },
                             onOpenVideo = onOpenVideo
+                        )
+                        ChannelTabKind.PLAYLISTS -> ChannelPlaylistsTab(
+                            playlists = state.playlists,
+                            loadingMore = state.loadingMoreTab == "playlists",
+                            hasMore = state.playlistsNextPage != null,
+                            error = if (state.loadingMoreTab == null) state.loadMoreError else null,
+                            onLoadMore = { vm.loadMore("playlists") },
+                            onOpenPlaylist = { url ->
+                                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                            }
                         )
                     }
                 }
@@ -317,48 +345,116 @@ private fun ChannelHomeTab(
 @Composable
 private fun ChannelShortsTab(
     shorts: List<VideoMetadataResult>,
+    loadingMore: Boolean,
+    hasMore: Boolean,
+    error: String?,
+    onLoadMore: () -> Unit,
     onOpenVideo: (String) -> Unit
 ) {
-    if (shorts.isEmpty()) {
-        Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-            Text("No public Shorts are available for this channel.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        return
-    }
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(2),
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(12.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        gridItems(shorts, key = { it.videoId }) { short ->
-            Column(
-                Modifier.clickable { onOpenVideo(short.videoId) },
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+    Column(Modifier.fillMaxSize()) {
+        if (shorts.isEmpty()) {
+            Box(Modifier.weight(1f).fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                Text("No public Shorts are available for this channel.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Box(
-                    Modifier.fillMaxWidth().aspectRatio(9f / 16f)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                ) {
-                    if (!short.thumbnailUrl.isNullOrBlank()) {
-                        AsyncImage(
-                            model = short.thumbnailUrl,
-                            contentDescription = short.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
+                gridItems(shorts, key = { it.videoId }) { short ->
+                    Column(
+                        Modifier.clickable { onOpenVideo(short.videoId) },
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            Modifier.fillMaxWidth().aspectRatio(9f / 16f)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        ) {
+                            if (!short.thumbnailUrl.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = short.thumbnailUrl,
+                                    contentDescription = short.title,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                        }
+                        Text(
+                            short.title?.takeIf { it.isNotBlank() } ?: "Short video",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
-                Text(
-                    short.title?.takeIf { it.isNotBlank() } ?: "Short video",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
             }
+        }
+        if (hasMore || loadingMore) ChannelLoadMore(loadingMore, error, onLoadMore)
+    }
+}
+
+@Composable
+private fun ChannelPlaylistsTab(
+    playlists: List<PlaylistSearchResult>,
+    loadingMore: Boolean,
+    hasMore: Boolean,
+    error: String?,
+    onLoadMore: () -> Unit,
+    onOpenPlaylist: (String) -> Unit
+) {
+    Column(Modifier.fillMaxSize()) {
+        if (playlists.isEmpty()) {
+            Box(Modifier.weight(1f).fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                Text("No public playlists are available for this channel.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        } else {
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(vertical = 8.dp)) {
+                items(playlists, key = { it.url }) { playlist ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { onOpenPlaylist(playlist.url) }
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        if (!playlist.thumbnailUrl.isNullOrBlank()) {
+                            AsyncImage(
+                                model = playlist.thumbnailUrl,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.size(112.dp, 64.dp).clip(RoundedCornerShape(12.dp))
+                            )
+                        } else {
+                            Box(Modifier.size(112.dp, 64.dp).clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh))
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(playlist.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text("Playlist", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        }
+        if (hasMore || loadingMore) ChannelLoadMore(loadingMore, error, onLoadMore)
+    }
+}
+
+@Composable
+private fun ChannelLoadMore(loading: Boolean, error: String?, onLoad: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        if (error != null) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        OutlinedButton(onClick = onLoad, enabled = !loading, shape = CircleShape) {
+            if (loading) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+            else Text(if (error != null) "Try again" else "Load more")
         }
     }
 }
