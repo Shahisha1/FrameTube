@@ -59,6 +59,8 @@ You need JDK 17 or newer and Android SDK platform 35.
 
 The debug APK is written to `app/build/outputs/apk/debug/`.
 
+Pull request CI runs unit tests and Android lint, assembles the debug APK, verifies it is non-empty and uploads it as a short-lived artifact.
+
 ## Documentation
 
 | Topic | Where |
