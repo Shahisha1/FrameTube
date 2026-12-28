@@ -208,6 +208,10 @@ fun PlayerScreen(
     val videoTitle = (if (deArrowEnabled) communityTitle else null)?.takeIf { it.isNotBlank() }
         ?: metadata?.title?.takeIf { it.isNotBlank() }
         ?: "Video"
+    LaunchedEffect(videoId, metadata?.title, metadata?.thumbnailUrl) {
+        val title = metadata?.title?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+        session.updateCurrentMetadata(videoId, title, metadata?.thumbnailUrl)
+    }
     val metadataLine = metadata?.let { info ->
         listOfNotNull(
             info.viewCount?.takeIf { it >= 0L }?.let { "${compactVideoCount(it)} views" },

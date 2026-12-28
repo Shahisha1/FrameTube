@@ -13,6 +13,13 @@ class PlaybackSpeedTest {
     }
 
     @Test
+    fun supportsQuarterSpeedThroughTwoTimes() {
+        assertEquals(0.25f, PlaybackSpeed.OPTIONS.first(), 0.001f)
+        assertEquals(2f, PlaybackSpeed.OPTIONS.last(), 0.001f)
+        assertEquals(0.5f, PlaybackSpeed.next(0.25f), 0.001f)
+    }
+
+    @Test
     fun normalizeFallsBackToNormalSpeedForUnknownValues() {
         assertEquals(1f, PlaybackSpeed.normalize(3f), 0.001f)
         assertEquals(1f, PlaybackSpeed.normalize(Float.NaN), 0.001f)
