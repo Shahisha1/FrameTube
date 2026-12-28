@@ -57,7 +57,7 @@ data class PlaybackSessionState(
  * App-scoped playback owner shared by the normal player and Shorts.
  * Screens attach surfaces to this player; they must never release it.
  */
-@UnstableApi
+@OptIn(UnstableApi::class)
 class PlaybackSession(
     context: Context,
     private val providers: ProviderManager
@@ -68,9 +68,11 @@ class PlaybackSession(
         .setPrioritizeTimeOverSizeThresholds(true)
         .build()
 
-    val player: ExoPlayer = ExoPlayer.Builder(context.applicationContext)
+    private val exoPlayer: ExoPlayer = ExoPlayer.Builder(context.applicationContext)
         .setLoadControl(loadControl)
         .build()
+    /** Stable Media3 interface exposed to UI and the media-session service. */
+    val player: Player get() = exoPlayer
     private val appContext = context.applicationContext
 
     private val queue = PlaybackQueue()
@@ -116,7 +118,7 @@ class PlaybackSession(
     }
 
     init {
-        player.setAudioAttributes(
+        exoPlayer.setAudioAttributes(
             AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA)
                 .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
@@ -337,7 +339,7 @@ class PlaybackSession(
         sleepTimerJob?.cancel()
         player.removeListener(listener)
         scope.cancel()
-        player.release()
+        exoPlayer.release()
     }
 
     private fun advanceAfterCompletion() {
