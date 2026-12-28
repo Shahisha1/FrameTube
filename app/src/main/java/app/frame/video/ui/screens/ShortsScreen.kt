@@ -65,6 +65,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import app.frame.video.core.provider.PlaybackResolution
@@ -566,6 +567,7 @@ private fun ShortsActivePage(
     }
 }
 
+@OptIn(UnstableApi::class)
 @Composable
 private fun ShortsExoSurface(
     videoId: String,

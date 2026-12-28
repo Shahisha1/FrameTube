@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
 import app.frame.video.R
 import kotlin.math.abs
@@ -55,6 +56,7 @@ import kotlinx.coroutines.launch
  * Floating bar above the bottom navigation that keeps the video running.
  * Tap or swipe up to open it; swipe sideways to close it.
  */
+@OptIn(UnstableApi::class)
 @Composable
 fun MiniPlayer(
     player: Player,

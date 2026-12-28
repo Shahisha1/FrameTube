@@ -12,6 +12,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.util.UnstableApi
 import app.frame.video.core.provider.PlaybackResolution
 import app.frame.video.core.provider.PlaybackState
 import app.frame.video.core.provider.ProviderManager
@@ -56,6 +57,7 @@ data class PlaybackSessionState(
  * App-scoped playback owner shared by the normal player and Shorts.
  * Screens attach surfaces to this player; they must never release it.
  */
+@OptIn(UnstableApi::class)
 class PlaybackSession(
     context: Context,
     private val providers: ProviderManager
