@@ -61,13 +61,17 @@ object HomeRecommendationEngine {
         // Keep both recent searches and recent watch titles represented when both exist.
         if (limit >= 2) {
             val topSearch = searchScores.entries.sortedWith(comparator).firstOrNull()?.key
-            val topTitle = titleScores.entries.sortedWith(comparator).firstOrNull()?.key
+            val topTitle = titleScores.entries.sortedWith(comparator).map { it.key }
+                .firstOrNull { topSearch == null || !sharesWord(topSearch, it) }
             if (topSearch != null && topTitle != null && topSearch != topTitle) {
                 selected += topSearch
                 selected += topTitle
             }
         }
-        ranked.forEach { if (selected.size < limit && it !in selected) selected += it }
+        // Each topic chip must add something: skip phrases that repeat a word already covered.
+        ranked.forEach { candidate ->
+            if (selected.size < limit && selected.none { sharesWord(it, candidate) }) selected += candidate
+        }
         return (selected + fallback).distinct()
     }
 
@@ -126,6 +130,8 @@ object HomeRecommendationEngine {
         }
         return result
     }
+
+    private fun sharesWord(a: String, b: String): Boolean = a.split(' ').any { it in b.split(' ') }
 
     private fun decay(index: Int): Double = 0.86.pow(index)
     private fun tokenize(text: String): List<String> = text.lowercase(Locale.ROOT)

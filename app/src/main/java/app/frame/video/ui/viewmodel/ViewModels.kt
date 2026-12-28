@@ -374,7 +374,8 @@ class DiscoveryViewModel(
     private val videoProvider: VideoProvider,
     private val preferences: FramePreferences
 ) : ViewModel() {
-    private val _state = MutableStateFlow(SubscriptionFeedUiState())
+    // Starts as loading so Home never flashes "no videos" before the first request.
+    private val _state = MutableStateFlow(SubscriptionFeedUiState(discoveryLoading = true))
     val state: StateFlow<SubscriptionFeedUiState> = _state
 
     private data class DiscoverySource(
@@ -411,6 +412,9 @@ class DiscoveryViewModel(
     private var discoveryExtraIndex = 0
     private var lastDiscoveryRefreshAt = 0L
     private var personalizationEnabled = false
+    private var signalTitles: List<String> = emptyList()
+    private var signalSearches: List<String> = emptyList()
+    private var signalLiked: List<String> = emptyList()
     private val dismissedIds = MutableStateFlow<Set<String>>(emptySet())
 
     init {
@@ -423,26 +427,16 @@ class DiscoveryViewModel(
                 feedLoadJob = launch { loadFeed(channels) }
             }
         }
-        viewModelScope.launch {
-            combine(
-                repo.observeRecentHistory(12),
-                repo.observeSearchHistory(12),
-                repo.observeLikedVideos()
-            ) { history, searches, liked -> Triple(history, searches, liked) }
-                .debounce(450)
-                .distinctUntilChanged { old, new ->
-                    old.first.map { it.id to it.title } == new.first.map { it.id to it.title } &&
-                        old.second.map { it.id to it.query } == new.second.map { it.id to it.query } &&
-                        old.third.map { it.id to it.title } == new.third.map { it.id to it.title }
-                }
-                .collectLatest { (history, searches, liked) ->
-                    discoveryLoadJob?.cancel()
-                    discoveryLoadJob = launch {
-                        loadDiscovery(history, searches.map { it.query }, liked)
-                    }
-                }
-        }
+        // Load once. Watching, searching or liking must not replace the feed under the user;
+        // new signals apply on the next refresh.
+        discoveryLoadJob = viewModelScope.launch { loadDiscoveryFromSignals() }
     }
+
+    private suspend fun loadDiscoveryFromSignals() = loadDiscovery(
+        repo.observeRecentHistory(12).first(),
+        repo.observeSearchHistory(12).first().map { it.query },
+        repo.observeLikedVideos().first()
+    )
 
     fun ensureShortsLoaded() {
         // The subscriptions feed may still be extracting channel Shorts. Let that
@@ -506,13 +500,7 @@ class DiscoveryViewModel(
                 shortsLoadingMore = false
             )
             feedLoadJob = launch { loadFeed(repo.observeSubscribedChannels().first()) }
-            discoveryLoadJob = launch {
-                loadDiscovery(
-                    repo.observeRecentHistory(12).first(),
-                    repo.observeSearchHistory(12).first().map { it.query },
-                    repo.observeLikedVideos().first()
-                )
-            }
+            discoveryLoadJob = launch { loadDiscoveryFromSignals() }
         }
     }
 
@@ -547,6 +535,9 @@ class DiscoveryViewModel(
                 }
                 if (generation == discoveryGeneration) {
                     val exhaustedWithoutResults = fresh.isEmpty()
+                    fresh = app.frame.video.domain.HomeRecommendationEngine.rank(
+                        fresh, signalTitles, signalSearches, limit = fresh.size, likedTitles = signalLiked
+                    )
                     _state.value = _state.value.copy(
                         discoveryLoadingMore = false,
                         discoveredVideos = _state.value.discoveredVideos + fresh,
@@ -738,14 +729,14 @@ class DiscoveryViewModel(
         val personalQueries = app.frame.video.domain.HomeRecommendationEngine
             .buildQueries(titles, activeSearches, likedTitles = likedTitles)
             .filterNot { it in app.frame.video.domain.HomeRecommendationEngine.candidateQueries() }
+        signalTitles = titles
+        signalSearches = activeSearches
+        signalLiked = likedTitles
         val queries = app.frame.video.domain.HomeRecommendationEngine.candidateQueries()
         val context = personalQueries.firstOrNull()
         discoveryGeneration += 1
         val generation = discoveryGeneration
         discoveryMoreJob?.cancel()
-        discoverySources = mutableListOf()
-        discoveryExtraQueries = app.frame.video.domain.HomeRecommendationEngine.moreCandidateQueries()
-        discoveryExtraIndex = 0
         _state.value = _state.value.copy(
             discoveryLoading = true,
             discoveryLoadingMore = false,
@@ -783,6 +774,16 @@ class DiscoveryViewModel(
                 likedTitles = likedTitles
             )
             if (generation != discoveryGeneration) return
+            if (videos.isEmpty() && _state.value.discoveredVideos.isNotEmpty()) {
+                // A failed refresh must not wipe a feed that is already on screen.
+                _state.value = _state.value.copy(
+                    discoveryLoading = false,
+                    discoveryError = "Could not refresh. Showing the videos loaded earlier."
+                )
+                return
+            }
+            discoveryExtraQueries = app.frame.video.domain.HomeRecommendationEngine.moreCandidateQueries()
+            discoveryExtraIndex = 0
             val perQuery = responses.mapNotNull { (query, response) ->
                 response?.let { query to app.frame.video.domain.HomeRecommendationEngine.excludeDismissed(it.items, dismissed) }
             }.toMap()

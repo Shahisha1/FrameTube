@@ -423,14 +423,15 @@ fun FrameApp(
                                             .clickable(role = Role.Tab) {
                                                 when (item.route) {
                                                     Routes.HOME -> {
-                                                        if (!selected) {
+                                                        if (selected) {
+                                                            homeScrollRequest += 1
+                                                        } else {
                                                             nav.navigate(Routes.HOME) {
                                                                 popUpTo(nav.graph.findStartDestination().id) { saveState = true }
                                                                 launchSingleTop = true
                                                                 restoreState = true
                                                             }
                                                         }
-                                                        homeScrollRequest += 1
                                                     }
                                                     Routes.SEARCH -> {
                                                         if (isSearchDestination) searchFocusRequest += 1 else openSearch()
