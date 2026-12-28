@@ -3,6 +3,8 @@ package app.frame.video.data.remote.newpipe
 import android.util.Log
 import app.frame.video.domain.provider.MetadataAvailability
 import app.frame.video.domain.provider.VideoMetadataResult
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -31,9 +33,9 @@ internal object FrameInnerTubeShorts {
         val nextToken: String?
     )
 
-    fun search(query: String, continuation: String? = null): Page {
+    suspend fun search(query: String, continuation: String? = null): Page = withContext(Dispatchers.IO) {
         val body = request(query, continuation)
-        return parse(body)
+        parse(body)
     }
 
     private fun request(query: String, continuation: String?): String {
