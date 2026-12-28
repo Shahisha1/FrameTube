@@ -47,7 +47,7 @@ Chapters are parsed locally from timestamp lines in the video description. Tappi
 
 ## Accessibility
 
-The player gesture surface exposes a screen-reader description of its double-tap, brightness, volume and temporary-speed gestures. Core playback actions remain available through labeled controls and a seek slider. Shorts actions and subscription channel filters expose button roles and action labels; expandable Short descriptions announce whether they will expand or collapse.
+The player gesture surface exposes a screen-reader description of its double-tap, brightness, volume and temporary-speed gestures. Core playback actions remain available through labeled controls and a seek slider. Shorts actions and subscription channel filters expose button roles and action labels; expandable Short descriptions announce whether they will expand or collapse. Standard Compose animations follow Android's system animator-duration scale, including the Remove animations accessibility setting. Video playback itself remains user-controlled and is not animated by the Compose UI layer. TalkBack, large-font, switch-access and contrast behavior still require emulator or physical-device verification.
 
 ## Interface reference
 
