@@ -70,6 +70,9 @@ class PlaybackSession(
 
     private val exoPlayer: ExoPlayer = ExoPlayer.Builder(context.applicationContext)
         .setLoadControl(loadControl)
+        // The buttons, double-tap and notification all promise 10 seconds.
+        .setSeekBackIncrementMs(10_000)
+        .setSeekForwardIncrementMs(10_000)
         .build()
     /** Stable Media3 interface exposed to UI and the media-session service. */
     val player: Player get() = exoPlayer
