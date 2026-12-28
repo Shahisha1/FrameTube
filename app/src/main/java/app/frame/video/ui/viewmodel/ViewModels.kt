@@ -481,6 +481,7 @@ class DiscoveryViewModel(
                     fresh = batch.items.filter { seen.add(it.videoId) }
                     more = batch.hasMore
                     lastError = batch.error
+                    if (fresh.isEmpty() && batch.error != null) break
                 }
                 if (generation == discoveryGeneration) {
                     val exhaustedWithoutResults = fresh.isEmpty()

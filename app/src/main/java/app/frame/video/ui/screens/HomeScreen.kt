@@ -332,9 +332,17 @@ fun HomeScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         OutlinedButton(
-                            onClick = { discovery.loadMoreTopic(selectedTopic) },
+                            onClick = {
+                                if (feed.topicNextTokens.containsKey(selectedTopic)) {
+                                    discovery.loadMoreTopic(selectedTopic)
+                                } else {
+                                    discovery.refreshTopic(selectedTopic)
+                                }
+                            },
                             shape = CircleShape
-                        ) { Text("Try again") }
+                        ) {
+                            Text(if (feed.topicNextTokens.containsKey(selectedTopic)) "Try again" else "Refresh")
+                        }
                     }
                 }
             }
