@@ -89,6 +89,8 @@ import app.frame.video.ui.components.VideoThumbnail
 import app.frame.video.ui.viewmodel.LibraryViewModel
 import app.frame.video.ui.viewmodel.SearchViewModel
 import app.frame.video.domain.provider.VideoMetadataResult
+import app.frame.video.domain.VideoSearchSort
+import app.frame.video.domain.sortSearchVideos
 import app.frame.video.domain.provider.VideoProvider
 import app.frame.video.domain.LibraryRepository
 import kotlinx.coroutines.CancellationException
@@ -497,7 +499,11 @@ fun SearchScreen(
     val query by vm.query.collectAsStateWithLifecycle()
     val submittedQuery by vm.submittedQuery.collectAsStateWithLifecycle()
     val filter by vm.filter.collectAsStateWithLifecycle()
+    val sortMode by vm.sortMode.collectAsStateWithLifecycle()
     val online by vm.onlineResults.collectAsStateWithLifecycle()
+    val sortedOnlineItems = remember(online.items, sortMode) {
+        sortSearchVideos(online.items, sortMode)
+    }
     val loading by vm.onlineLoading.collectAsStateWithLifecycle()
     val loadingMore by vm.loadingMore.collectAsStateWithLifecycle()
     val error by vm.onlineError.collectAsStateWithLifecycle()
@@ -575,6 +581,24 @@ fun SearchScreen(
                         selected = filter == value,
                         onClick = { vm.selectFilter(value) }
                     )
+                }
+            }
+            if (filter == "videos") {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                        .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Sort", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    listOf(
+                        VideoSearchSort.RELEVANCE to "Relevant",
+                        VideoSearchSort.MOST_VIEWED to "Views",
+                        VideoSearchSort.LONGEST to "Longest",
+                        VideoSearchSort.SHORTEST to "Shortest"
+                    ).forEach { (mode, label) ->
+                        FrameFilterChip(label, selected = sortMode == mode, onClick = { vm.selectSort(mode) })
+                    }
                 }
             }
         }
@@ -763,7 +787,7 @@ fun SearchScreen(
                         if (online.items.isEmpty()) item(key = "no-videos") {
                             SearchMessagePanel("No videos found", "Try a different word, or check Channels and Playlists.")
                         }
-                        items(online.items, key = { it.videoId }) { result ->
+                        items(sortedOnlineItems, key = { it.videoId }) { result ->
                             VideoRow(
                                 app.frame.video.data.local.VideoEntity(
                                     id = result.videoId,

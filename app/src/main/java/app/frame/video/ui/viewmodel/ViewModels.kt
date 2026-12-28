@@ -27,6 +27,7 @@ import app.frame.video.domain.ContinueItem
 import app.frame.video.domain.LibraryCounts
 import app.frame.video.domain.LibraryRepository
 import app.frame.video.domain.PlaybackProgress
+import app.frame.video.domain.VideoSearchSort
 import app.frame.video.domain.isShortsCandidate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -174,6 +175,9 @@ class SearchViewModel(
     val submittedQuery: StateFlow<String> = _submittedQuery
     private val _filter = MutableStateFlow("videos")
     val filter: StateFlow<String> = _filter
+    private val _sortMode = MutableStateFlow(VideoSearchSort.RELEVANCE)
+    val sortMode: StateFlow<VideoSearchSort> = _sortMode
+    fun selectSort(mode: VideoSearchSort) { _sortMode.value = mode }
     private val _onlineResults = MutableStateFlow(app.frame.video.domain.provider.VideoSearchResult(emptyList(), null))
     val onlineResults: StateFlow<app.frame.video.domain.provider.VideoSearchResult> = _onlineResults
     private val _onlineLoading = MutableStateFlow(false)
