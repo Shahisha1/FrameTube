@@ -11,7 +11,7 @@ import app.frame.video.FrameApplication
  * creates or releases the player; PlaybackSession keeps ownership for the
  * lifetime of the application.
  */
-@OptIn(UnstableApi::class)
+@UnstableApi
 class PlaybackService : MediaSessionService() {
     private var mediaSession: MediaSession? = null
 

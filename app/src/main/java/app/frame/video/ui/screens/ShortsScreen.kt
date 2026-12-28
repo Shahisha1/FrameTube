@@ -567,7 +567,7 @@ private fun ShortsActivePage(
     }
 }
 
-@OptIn(UnstableApi::class)
+@UnstableApi
 @Composable
 private fun ShortsExoSurface(
     videoId: String,

@@ -56,7 +56,7 @@ import kotlinx.coroutines.launch
  * Floating bar above the bottom navigation that keeps the video running.
  * Tap or swipe up to open it; swipe sideways to close it.
  */
-@OptIn(UnstableApi::class)
+@UnstableApi
 @Composable
 fun MiniPlayer(
     player: Player,
