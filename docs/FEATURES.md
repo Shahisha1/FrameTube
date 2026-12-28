@@ -45,6 +45,10 @@ Chapters are parsed locally from timestamp lines in the video description. Tappi
 - Shorts play from a queue built from real short-form search results, with mute, expandable descriptions, like, save to playlist, share, creator navigation and details actions. Community dislike or comment counts are not fabricated when unavailable.
 - Channel pages show banner, avatar, channel name, verification mark when reported, subscriber count when available, a one-line description, local subscribe/unsubscribe, and Home, Videos, Shorts and Playlists tabs with paged results where supported.
 
+## Accessibility
+
+The player gesture surface exposes a screen-reader description of its double-tap, brightness, volume and temporary-speed gestures. Core playback actions remain available through labeled controls and a seek slider. Shorts actions and subscription channel filters expose button roles and action labels; expandable Short descriptions announce whether they will expand or collapse.
+
 ## Interface reference
 
 FrameTube's mobile navigation uses a compact icon bar; larger windows use a navigation rail with labels. The layout and customization approach is informed by the public Metrolist project, but FrameTube keeps its own app name, red-accent palette, copy, architecture and assets. No Metrolist code or artwork is included.
