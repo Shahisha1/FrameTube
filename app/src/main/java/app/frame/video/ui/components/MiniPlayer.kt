@@ -59,6 +59,7 @@ import kotlinx.coroutines.launch
 fun MiniPlayer(
     player: Player,
     title: String,
+    channelName: String?,
     isPlaying: Boolean,
     positionMs: Long,
     durationMs: Long,
@@ -119,14 +120,22 @@ fun MiniPlayer(
                     // Taps belong to the bar, not the video view.
                     Box(Modifier.fillMaxSize().clickable(onClickLabel = "Open player", onClick = onOpen))
                 }
-                Text(
-                    title.ifBlank { "Now playing" },
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        title.ifBlank { "Now playing" },
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        channelName?.takeIf { it.isNotBlank() } ?: "Now playing",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 IconButton(onClick = onTogglePlay, modifier = Modifier.size(40.dp)) {
                     Icon(
                         if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,

@@ -14,6 +14,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import app.frame.video.ui.FrameApp
@@ -68,13 +69,17 @@ class MainActivity : ComponentActivity() {
             val saved by container.preferences.darkMode.collectAsStateWithLifecycle(initialValue = null)
             val dynamicColor by container.preferences.dynamicColor.collectAsStateWithLifecycle(initialValue = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
             val accentPalette by container.preferences.accentPalette.collectAsStateWithLifecycle(initialValue = "red")
-            val dark = saved ?: true
+            val dark = saved ?: isSystemInDarkTheme()
+            val themeMode = saved?.let { if (it) "dark" else "light" } ?: "system"
             FrameTheme(darkTheme = dark, dynamicColor = dynamicColor, accentPalette = accentPalette) {
                 FrameApp(
                     container = container,
                     darkTheme = dark,
+                    themeMode = themeMode,
                     dynamicColor = dynamicColor,
-                    onToggleTheme = { enabled -> lifecycleScope.launch { container.preferences.setDarkMode(enabled) } },
+                    onSetThemeMode = { mode -> lifecycleScope.launch {
+                        container.preferences.setDarkMode(when (mode) { "dark" -> true; "light" -> false; else -> null })
+                    } },
                     onToggleDynamicColor = { enabled -> lifecycleScope.launch { container.preferences.setDynamicColor(enabled) } },
                     isInPip = pipActive,
                     onEnterPip = { enterPip() },

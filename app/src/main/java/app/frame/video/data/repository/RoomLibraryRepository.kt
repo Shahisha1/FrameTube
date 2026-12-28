@@ -32,6 +32,19 @@ class RoomLibraryRepository(private val dao: LibraryDao) : LibraryRepository {
     override fun observePlaylistIdsForVideo(videoId: String) = dao.observePlaylistIdsForVideo(videoId)
     override suspend fun playlistVideos(playlistId: String) = dao.getPlaylistVideos(playlistId)
     override suspend fun savePlaylist(playlist: PlaylistEntity) = dao.upsertPlaylists(listOf(playlist))
+    override suspend fun saveToWatchLater(videoId: String, title: String?, thumbnailUrl: String?): Boolean {
+        ensureVideo(videoId, title, thumbnailUrl)
+        if (dao.getPlaylistById(WATCH_LATER_PLAYLIST_ID) == null) {
+            dao.upsertPlaylists(listOf(PlaylistEntity(
+                id = WATCH_LATER_PLAYLIST_ID,
+                title = "Watch later",
+                description = "Videos saved to watch later on this device.",
+                source = "SYSTEM"
+            )))
+        }
+        val position = dao.nextPlaylistPosition(WATCH_LATER_PLAYLIST_ID)
+        return dao.insertPlaylistEntry(PlaylistEntryEntity(WATCH_LATER_PLAYLIST_ID, videoId, position)) != -1L
+    }
     override suspend fun updatePlaylist(id: String, title: String, description: String?) =
         dao.updatePlaylist(id, title, description, System.currentTimeMillis())
     override suspend fun deletePlaylist(id: String) = dao.deletePlaylist(id)
@@ -56,6 +69,7 @@ class RoomLibraryRepository(private val dao: LibraryDao) : LibraryRepository {
     ) { v, c, p, w -> LibraryCounts(v, c, p, w) }
     override suspend fun getVideo(id: String) = dao.getVideo(id)
     override fun observeIsLiked(videoId: String) = dao.observeIsLiked(videoId)
+    override fun observeLikedVideos() = dao.observeLikedVideos()
     override suspend fun setLiked(videoId: String, liked: Boolean) {
         if (liked) dao.insertLike(LikeEntity(videoId, System.currentTimeMillis()))
         else dao.deleteLike(videoId)
@@ -87,6 +101,8 @@ class RoomLibraryRepository(private val dao: LibraryDao) : LibraryRepository {
     override suspend fun deleteAll() = dao.clearAll()
 
     companion object {
+        const val WATCH_LATER_PLAYLIST_ID = "frametube_watch_later"
+
         /** Escapes LIKE wildcards so user text is matched literally (queries use ESCAPE '\'). */
         fun escapeLike(q: String) = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     }

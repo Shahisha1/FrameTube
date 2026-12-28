@@ -31,8 +31,8 @@ jobs:
       - name: Make the Gradle wrapper executable
         run: chmod +x gradlew
 
-      - name: Run unit tests and assemble the debug APK
-        run: ./gradlew --no-daemon --build-cache testDebugUnitTest assembleDebug
+      - name: Run unit tests, Android lint and assemble the debug APK
+        run: ./gradlew --no-daemon --build-cache testDebugUnitTest lintDebug assembleDebug
 
       - name: Verify a non-empty debug APK was generated
         shell: bash

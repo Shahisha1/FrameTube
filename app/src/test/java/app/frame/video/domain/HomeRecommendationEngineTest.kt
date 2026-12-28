@@ -28,6 +28,41 @@ class HomeRecommendationEngineTest {
     }
 
     @Test
+    fun appendUniqueVideosDropsBlankIdsAndKeepsFirstOccurrence() {
+        fun video(id: String) = VideoMetadataResult(
+            id, id, null, null, MetadataAvailability.AVAILABLE
+        )
+        val merged = HomeRecommendationEngine.appendUniqueVideos(
+            listOf(video("one"), video("two")),
+            listOf(video("two"), video(""), video("three"))
+        )
+        assertEquals(listOf("one", "two", "three"), merged.map { it.videoId })
+    }
+
+    @Test
+    fun likedVideoTitlesContributeToLocalTopicQueries() {
+        val queries = HomeRecommendationEngine.buildQueries(
+            recentTitles = emptyList(),
+            likedTitles = listOf("Mechanical keyboard switch comparison")
+        )
+        assertTrue(queries.any { it.contains("mechanical keyboard") })
+    }
+
+    @Test
+    fun likedVideoTitlesInfluenceLocalCandidateRanking() {
+        fun video(id: String, title: String) = VideoMetadataResult(
+            id, title, null, null, MetadataAvailability.AVAILABLE
+        )
+        val ranked = HomeRecommendationEngine.rank(
+            candidates = listOf(video("a", "Travel vlog"), video("b", "Mechanical keyboard switches")),
+            recentTitles = emptyList(),
+            recentSearches = emptyList(),
+            likedTitles = listOf("Mechanical keyboard switches")
+        )
+        assertEquals("b", ranked.first().videoId)
+    }
+
+    @Test
     fun newUsersReceiveFallbackQueriesWithoutHistory() {
         assertEquals(
             listOf("popular videos", "trending videos"),
@@ -66,6 +101,16 @@ class HomeRecommendationEngineTest {
         )
         assertEquals("b", ranked.first().videoId)
         assertEquals(4, ranked.map { it.videoId }.distinct().size)
+    }
+
+    @Test
+    fun dismissedVideosAreExcludedFromRecommendations() {
+        fun video(id: String) = VideoMetadataResult(id, id, null, null, MetadataAvailability.AVAILABLE)
+        val visible = HomeRecommendationEngine.excludeDismissed(
+            listOf(video("keep-1"), video("skip"), video("keep-2")),
+            setOf("skip")
+        )
+        assertEquals(listOf("keep-1", "keep-2"), visible.map { it.videoId })
     }
 
     @Test

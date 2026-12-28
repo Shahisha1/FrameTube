@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,6 +28,8 @@ import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -35,6 +38,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -51,6 +55,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -68,7 +73,9 @@ import app.frame.video.domain.playback.PlaybackQueueEntry
 import app.frame.video.domain.playback.PlaybackQueueMode
 import app.frame.video.core.provider.ProviderManager
 import app.frame.video.domain.LibraryRepository
+import app.frame.video.data.local.ChannelEntity
 import app.frame.video.domain.provider.VideoMetadataResult
+import app.frame.video.domain.provider.VideoProvider
 import app.frame.video.ui.components.AddToPlaylistDialog
 import app.frame.video.ui.components.VideoThumbnail
 import app.frame.video.ui.components.VideoMenuButton
@@ -80,6 +87,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.flowOf
 
 /**
  * A vertical Shorts feed backed by the app-wide playback session. Inactive
@@ -93,7 +101,8 @@ fun ShortsScreen(
     session: PlaybackSession,
     onOpenVideo: (String) -> Unit,
     onClose: () -> Unit,
-    onOpenSearch: () -> Unit = {}
+    onOpenSearch: () -> Unit = {},
+    onOpenChannel: (String) -> Unit = {}
 ) {
     val feed by discovery.state.collectAsStateWithLifecycle()
     val shorts = feed.shortsVideos
@@ -105,6 +114,7 @@ fun ShortsScreen(
     }
     val pagerState = rememberPagerState(initialPage = startPage, pageCount = { shorts.size })
     val sessionState by session.state.collectAsStateWithLifecycle()
+    val metadataProvider = remember(providers) { providers.metadataProvider("newpipe") }
 
     LaunchedEffect(discovery) {
         discovery.ensureShortsLoaded()
@@ -114,7 +124,7 @@ fun ShortsScreen(
         if (shorts.isNotEmpty()) {
             val activeIndex = pagerState.currentPage.coerceIn(0, shorts.lastIndex)
             session.setQueue(
-                entries = shorts.map { PlaybackQueueEntry(it.videoId, it.title.orEmpty(), it.thumbnailUrl) },
+                entries = shorts.map { PlaybackQueueEntry(it.videoId, it.title.orEmpty(), it.thumbnailUrl, it.channelName) },
                 mode = PlaybackQueueMode.SHORTS,
                 startIndex = activeIndex
             )
@@ -211,7 +221,9 @@ fun ShortsScreen(
                         vm = playerVm,
                         library = library,
                         session = session,
-                        onOpenVideo = onOpenVideo
+                        metadataProvider = metadataProvider,
+                        onOpenVideo = onOpenVideo,
+                        onOpenChannel = onOpenChannel
                     )
                 } else {
                     ShortsPreviewPage(video = video)
@@ -277,15 +289,41 @@ private fun ShortsActivePage(
     vm: PlayerViewModel,
     library: LibraryRepository,
     session: PlaybackSession,
-    onOpenVideo: (String) -> Unit
+    metadataProvider: VideoProvider?,
+    onOpenVideo: (String) -> Unit,
+    onOpenChannel: (String) -> Unit
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val liked by remember(video.videoId) { library.observeIsLiked(video.videoId) }
         .collectAsStateWithLifecycle(initialValue = false)
     val sessionState by session.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    val channelId = video.channelId?.takeIf { it.isNotBlank() }
+    val subscribedFlow = remember(channelId) {
+        channelId?.let { library.observeIsSubscribed(it) } ?: flowOf(false)
+    }
+    val subscribed by subscribedFlow.collectAsStateWithLifecycle(initialValue = false)
     val context = LocalContext.current
     var showPlaylistPicker by remember(video.videoId) { mutableStateOf(false) }
+    var description by remember(video.videoId) { mutableStateOf(video.description) }
+    var descriptionExpanded by remember(video.videoId) { mutableStateOf(false) }
+    LaunchedEffect(video.videoId, metadataProvider) {
+        if (description.isNullOrBlank()) {
+            val metadata = try {
+                withTimeoutOrNull(12_000L) { metadataProvider?.getVideoMetadata(video.videoId) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+            description = metadata?.description?.takeIf { it.isNotBlank() } ?: description
+        }
+    }
+    var muted by remember(video.videoId) { mutableStateOf(false) }
+    LaunchedEffect(muted, video.videoId) { session.player.volume = if (muted) 0f else 1f }
+    DisposableEffect(video.videoId) {
+        onDispose { session.player.volume = 1f }
+    }
     DisposableEffect(video.videoId) {
         onDispose {
             if (session.state.value.currentVideoId == video.videoId) session.pause()
@@ -357,22 +395,57 @@ private fun ShortsActivePage(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (!video.channelAvatarUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = video.channelAvatarUrl,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(30.dp).clip(CircleShape)
+                Row(
+                    Modifier.weight(1f).clickable(
+                        enabled = channelId != null,
+                        role = Role.Button,
+                        onClickLabel = "Open ${video.channelName ?: "creator"} channel",
+                        onClick = { channelId?.let(onOpenChannel) }
+                    ),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (!video.channelAvatarUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = video.channelAvatarUrl,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(30.dp).clip(CircleShape)
+                        )
+                    }
+                    Text(
+                        video.channelName?.takeIf { it.isNotBlank() } ?: "Shorts",
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-                Text(
-                    video.channelName?.takeIf { it.isNotBlank() } ?: "Shorts",
-                    color = Color.White,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                if (channelId != null) {
+                    TextButton(
+                        onClick = {
+                            scope.launch {
+                                try {
+                                    library.saveChannel(
+                                        ChannelEntity(
+                                            id = channelId,
+                                            title = video.channelName?.takeIf { it.isNotBlank() } ?: "Channel",
+                                            channelUrl = channelId,
+                                            thumbnailUrl = video.channelAvatarUrl
+                                        )
+                                    )
+                                    library.setSubscribed(channelId, !subscribed)
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (_: Exception) { }
+                            }
+                        },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
+                    ) {
+                        Text(if (subscribed) "Subscribed" else "Subscribe", color = Color.White, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
             }
             Text(
                 video.title?.takeIf { it.isNotBlank() } ?: "Short video",
@@ -381,6 +454,30 @@ private fun ShortsActivePage(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
+            if (!description.isNullOrBlank()) {
+                Column(
+                    Modifier.fillMaxWidth().clickable(
+                        role = Role.Button,
+                        onClickLabel = if (descriptionExpanded) "Collapse Short description" else "Expand Short description",
+                        onClick = { descriptionExpanded = !descriptionExpanded }
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        description.orEmpty(),
+                        color = Color.White.copy(alpha = 0.88f),
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = if (descriptionExpanded) 12 else 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        if (descriptionExpanded) "Show less" else "More",
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
             videoMetadataLine(video)?.let { meta ->
                 Text(
                     meta,
@@ -398,8 +495,20 @@ private fun ShortsActivePage(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            IconButton(
+                onClick = { muted = !muted },
+                modifier = Modifier.background(Color.Black.copy(alpha = 0.45f), CircleShape)
+            ) {
+                Icon(
+                    if (muted) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
+                    contentDescription = if (muted) "Unmute Short" else "Mute Short",
+                    tint = Color.White
+                )
+            }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.background(Color.Black.copy(alpha = 0.45f), CircleShape).clickable {
+                Box(Modifier.background(Color.Black.copy(alpha = 0.45f), CircleShape).clickable(
+                    role = Role.Button, onClickLabel = if (liked) "Unlike this Short" else "Like this Short"
+                ) {
                     scope.launch {
                         try {
                             library.ensureVideo(video.videoId, video.title, video.thumbnailUrl)
@@ -413,23 +522,28 @@ private fun ShortsActivePage(
                 }
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.background(Color.Black.copy(alpha = 0.45f), CircleShape).clickable { showPlaylistPicker = true }.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                Box(Modifier.background(Color.Black.copy(alpha = 0.45f), CircleShape).clickable(
+                    role = Role.Button, onClickLabel = "Save this Short to a playlist", onClick = { showPlaylistPicker = true }
+                ).padding(horizontal = 14.dp, vertical = 10.dp)) {
                     Text("Save", color = Color.White, style = MaterialTheme.typography.labelMedium)
                 }
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.background(Color.Black.copy(alpha = 0.45f), CircleShape).clickable {
+                Box(Modifier.background(Color.Black.copy(alpha = 0.45f), CircleShape).clickable(
+                    role = Role.Button, onClickLabel = "Share this Short", onClick = {
                     val intent = Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"
                         putExtra(Intent.EXTRA_TEXT, "https://www.youtube.com/watch?v=${video.videoId}")
                     }
                     context.startActivity(Intent.createChooser(intent, "Share Short"))
-                }.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                }).padding(horizontal = 14.dp, vertical = 10.dp)) {
                     Text("Share", color = Color.White, style = MaterialTheme.typography.labelMedium)
                 }
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.background(Color.Black.copy(alpha = 0.45f), CircleShape).clickable { onOpenVideo(video.videoId) }.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                Box(Modifier.background(Color.Black.copy(alpha = 0.45f), CircleShape).clickable(
+                    role = Role.Button, onClickLabel = "Open full video details", onClick = { onOpenVideo(video.videoId) }
+                ).padding(horizontal = 14.dp, vertical = 10.dp)) {
                     Text("Details", color = Color.White, style = MaterialTheme.typography.labelMedium)
                 }
             }

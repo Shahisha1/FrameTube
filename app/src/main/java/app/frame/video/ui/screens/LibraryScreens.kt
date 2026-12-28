@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.RemoveCircleOutline
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.AlertDialog
@@ -61,6 +62,7 @@ import androidx.compose.material3.Text
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.semantics.Role
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -89,6 +91,8 @@ import app.frame.video.ui.components.VideoThumbnail
 import app.frame.video.ui.viewmodel.LibraryViewModel
 import app.frame.video.ui.viewmodel.SearchViewModel
 import app.frame.video.domain.provider.VideoMetadataResult
+import app.frame.video.domain.VideoSearchSort
+import app.frame.video.domain.sortSearchVideos
 import app.frame.video.domain.provider.VideoProvider
 import app.frame.video.domain.LibraryRepository
 import kotlinx.coroutines.CancellationException
@@ -276,13 +280,17 @@ fun PlaylistDetailScreen(
             horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            TextButton(onClick = { title = playlist?.title.orEmpty(); description = playlist?.description.orEmpty(); error = null; showEdit = true }, enabled = playlist != null) {
-                Icon(Icons.Default.Edit, contentDescription = null)
-                Text("Edit", modifier = Modifier.padding(start = 4.dp))
-            }
-            TextButton(onClick = { error = null; showDelete = true }, enabled = playlist != null) {
-                Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
-                Text("Delete", modifier = Modifier.padding(start = 4.dp), color = MaterialTheme.colorScheme.error)
+            if (playlistId != app.frame.video.data.repository.RoomLibraryRepository.WATCH_LATER_PLAYLIST_ID) {
+                TextButton(onClick = { title = playlist?.title.orEmpty(); description = playlist?.description.orEmpty(); error = null; showEdit = true }, enabled = playlist != null) {
+                    Icon(Icons.Default.Edit, contentDescription = null)
+                    Text("Edit", modifier = Modifier.padding(start = 4.dp))
+                }
+                TextButton(onClick = { error = null; showDelete = true }, enabled = playlist != null) {
+                    Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                    Text("Delete", modifier = Modifier.padding(start = 4.dp), color = MaterialTheme.colorScheme.error)
+                }
+            } else {
+                Text("Saved on this device", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp)) }
@@ -497,7 +505,11 @@ fun SearchScreen(
     val query by vm.query.collectAsStateWithLifecycle()
     val submittedQuery by vm.submittedQuery.collectAsStateWithLifecycle()
     val filter by vm.filter.collectAsStateWithLifecycle()
+    val sortMode by vm.sortMode.collectAsStateWithLifecycle()
     val online by vm.onlineResults.collectAsStateWithLifecycle()
+    val sortedOnlineItems = remember(online.items, sortMode) {
+        sortSearchVideos(online.items, sortMode)
+    }
     val loading by vm.onlineLoading.collectAsStateWithLifecycle()
     val loadingMore by vm.loadingMore.collectAsStateWithLifecycle()
     val error by vm.onlineError.collectAsStateWithLifecycle()
@@ -575,6 +587,24 @@ fun SearchScreen(
                         selected = filter == value,
                         onClick = { vm.selectFilter(value) }
                     )
+                }
+            }
+            if (filter == "videos") {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                        .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Sort", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    listOf(
+                        VideoSearchSort.RELEVANCE to "Relevant",
+                        VideoSearchSort.MOST_VIEWED to "Views",
+                        VideoSearchSort.LONGEST to "Longest",
+                        VideoSearchSort.SHORTEST to "Shortest"
+                    ).forEach { (mode, label) ->
+                        FrameFilterChip(label, selected = sortMode == mode, onClick = { vm.selectSort(mode) })
+                    }
                 }
             }
         }
@@ -763,7 +793,7 @@ fun SearchScreen(
                         if (online.items.isEmpty()) item(key = "no-videos") {
                             SearchMessagePanel("No videos found", "Try a different word, or check Channels and Playlists.")
                         }
-                        items(online.items, key = { it.videoId }) { result ->
+                        items(sortedOnlineItems, key = { it.videoId }) { result ->
                             VideoRow(
                                 app.frame.video.data.local.VideoEntity(
                                     id = result.videoId,
@@ -778,6 +808,24 @@ fun SearchScreen(
                                 channelAvatarUrl = result.channelAvatarUrl,
                                 metadataLine = videoMetadataLine(result)
                             )
+                        }
+                    }
+                }
+                if (error != null && (online.items.isNotEmpty() || online.channels.isNotEmpty() || online.playlists.isNotEmpty())) {
+                    item(key = "search-pagination-error") {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.errorContainer
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(error.orEmpty(), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                                TextButton(onClick = vm::loadMore) { Text("Retry") }
+                            }
                         }
                     }
                 }
@@ -834,6 +882,11 @@ fun SubscriptionsScreen(
 ) {
     val channels by vm.subscribedChannels.collectAsStateWithLifecycle()
     val feed by discovery.state.collectAsStateWithLifecycle()
+    var selectedChannelId by remember { mutableStateOf<String?>(null) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val visibleVideos = remember(feed.videos, selectedChannelId) {
+        if (selectedChannelId == null) feed.videos else feed.videos.filter { it.channelId == selectedChannelId }
+    }
 
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -846,6 +899,20 @@ fun SubscriptionsScreen(
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold
             )
+            IconButton(
+                onClick = {
+                    val text = channels.joinToString("\n") { channel ->
+                        "${channel.title}\t${channel.channelUrl ?: "https://www.youtube.com/channel/${channel.id}"}"
+                    }
+                    val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(android.content.Intent.EXTRA_SUBJECT, "FrameTube subscriptions")
+                        putExtra(android.content.Intent.EXTRA_TEXT, text)
+                    }
+                    context.startActivity(android.content.Intent.createChooser(shareIntent, "Export subscriptions"))
+                },
+                enabled = channels.isNotEmpty()
+            ) { Icon(Icons.Default.Share, contentDescription = "Export subscriptions") }
             IconButton(onClick = discovery::refresh) {
                 Icon(Icons.Default.Refresh, contentDescription = "Refresh subscriptions")
             }
@@ -856,10 +923,13 @@ fun SubscriptionsScreen(
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                items(channels.size) { index ->
-                    val channel = channels[index]
+                items(channels, key = { it.id }) { channel ->
                     Column(
-                        Modifier.width(68.dp).clickable { onOpenChannel(channel.id) },
+                        Modifier.width(68.dp).clickable(
+                            role = Role.Button,
+                            onClickLabel = "Open ${channel.title} channel",
+                            onClick = { onOpenChannel(channel.id) }
+                        ),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
@@ -888,6 +958,21 @@ fun SubscriptionsScreen(
                     }
                 }
             }
+            LazyRow(
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                item(key = "all-subscriptions") {
+                    FrameFilterChip("All", selected = selectedChannelId == null, onClick = { selectedChannelId = null })
+                }
+                items(channels, key = { "filter-${it.id}" }) { channel ->
+                    FrameFilterChip(
+                        label = channel.title,
+                        selected = selectedChannelId == channel.id,
+                        onClick = { selectedChannelId = if (selectedChannelId == channel.id) null else channel.id }
+                    )
+                }
+            }
         } else {
             EmptyState(
                 "No channels yet",
@@ -904,18 +989,32 @@ fun SubscriptionsScreen(
             ) {
                 CircularProgressIndicator()
             }
-            feed.videos.isEmpty() -> EmptyState(
-                "No recent uploads",
-                "New public videos from your subscribed channels will appear here.",
-                "Find channels",
-                onSearch
+            feed.videos.isEmpty() && feed.error != null -> EmptyState(
+                "Could not load uploads",
+                feed.error.orEmpty(),
+                "Try again",
+                discovery::refresh
+            )
+            visibleVideos.isEmpty() -> EmptyState(
+                if (selectedChannelId == null) "No recent uploads" else "No recent uploads from this channel",
+                if (selectedChannelId == null) "New public videos from your subscribed channels will appear here." else "Try another channel or switch back to All.",
+                when {
+                    selectedChannelId == null -> "Find channels"
+                    feed.subscriptionNextPages.isNotEmpty() -> "Load more uploads"
+                    else -> "Show all uploads"
+                },
+                when {
+                    selectedChannelId == null -> onSearch
+                    feed.subscriptionNextPages.isNotEmpty() -> discovery::loadMoreSubscriptions
+                    else -> { { selectedChannelId = null } }
+                }
             )
             else -> LazyColumn(
                 Modifier.weight(1f).fillMaxWidth(),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 18.dp),
                 verticalArrangement = Arrangement.spacedBy(0.dp)
             ) {
-                items(feed.videos, key = { it.videoId }) { video ->
+                items(visibleVideos, key = { it.videoId }) { video ->
                     HomeVideoItem(
                         videoId = video.videoId,
                         title = video.title?.takeIf { it.isNotBlank() } ?: "YouTube video",
@@ -926,6 +1025,27 @@ fun SubscriptionsScreen(
                         metadataLine = videoMetadataLine(video),
                         onClick = { onOpenVideo(video.videoId) }
                     )
+                }
+                if (feed.subscriptionNextPages.isNotEmpty() || feed.subscriptionLoadingMore) {
+                    item(key = "subscriptions-load-more") {
+                        Column(
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            feed.subscriptionMoreError?.let {
+                                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                            }
+                            OutlinedButton(
+                                onClick = discovery::loadMoreSubscriptions,
+                                enabled = !feed.subscriptionLoadingMore,
+                                shape = CircleShape
+                            ) {
+                                if (feed.subscriptionLoadingMore) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                                else Text(if (feed.subscriptionMoreError != null) "Try again" else "Load more uploads")
+                            }
+                        }
+                    }
                 }
             }
         }

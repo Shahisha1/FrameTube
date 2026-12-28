@@ -2,8 +2,10 @@ package app.frame.video.core.player
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.util.Log
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
@@ -38,6 +40,7 @@ import kotlinx.coroutines.flow.collect
 data class PlaybackSessionState(
     val currentVideoId: String? = null,
     val currentTitle: String? = null,
+    val currentChannelName: String? = null,
     val sourceLabel: String? = null,
     val isPlaying: Boolean = false,
     val isBuffering: Boolean = false,
@@ -289,6 +292,30 @@ class PlaybackSession(
         if (player.isPlaying) pause() else resume()
     }
 
+    /** Refreshes the active queue item and Android media-session metadata without restarting playback. */
+    fun updateCurrentMetadata(videoId: String, title: String, thumbnailUrl: String?, channelName: String? = null) {
+        val snapshot = queue.snapshot()
+        val index = snapshot.entries.indexOfFirst { it.videoId == videoId }
+        if (index < 0 || title.isBlank()) return
+        val entries = snapshot.entries.toMutableList()
+        val updatedEntry = entries[index].copy(
+            title = title,
+            thumbnailUrl = thumbnailUrl ?: entries[index].thumbnailUrl,
+            channelName = channelName?.takeIf { it.isNotBlank() } ?: entries[index].channelName
+        )
+        entries[index] = updatedEntry
+        queue.replace(entries, snapshot.currentIndex, snapshot.mode)
+
+        val currentItem = player.currentMediaItem
+        if (currentItem?.mediaId == videoId) {
+            player.replaceMediaItem(
+                player.currentMediaItemIndex,
+                currentItem.buildUpon().setMediaMetadata(mediaMetadata(updatedEntry)).build()
+            )
+        }
+        _state.value = _state.value.copy(currentTitle = title, currentChannelName = updatedEntry.channelName, queue = queue.snapshot())
+    }
+
     fun seekTo(positionMs: Long) {
         player.seekTo(positionMs.coerceAtLeast(0L))
         publish()
@@ -466,6 +493,7 @@ class PlaybackSession(
             val item = MediaItem.Builder()
                 .setMediaId(entry.videoId)
                 .setUri(source.uri)
+                .setMediaMetadata(mediaMetadata(entry))
                 .apply { source.mimeType?.let { setMimeType(it) } }
                 .build()
             player.setMediaItem(item, positionMs.coerceAtLeast(0L))
@@ -511,6 +539,17 @@ class PlaybackSession(
         }
     }
 
+    private fun mediaMetadata(entry: PlaybackQueueEntry): MediaMetadata =
+        MediaMetadata.Builder()
+            .setTitle(entry.title.ifBlank { "Now playing" })
+            .setArtist(entry.channelName.orEmpty())
+            .apply {
+                entry.thumbnailUrl?.takeIf { it.startsWith("https://", ignoreCase = true) }?.let {
+                    setArtworkUri(Uri.parse(it))
+                }
+            }
+            .build()
+
     private fun ensurePlaybackService() {
         try {
             appContext.startService(Intent(appContext, PlaybackService::class.java))
@@ -523,6 +562,8 @@ class PlaybackSession(
         val current = player.currentMediaItem
         _state.value = _state.value.copy(
             currentVideoId = current?.mediaId ?: _state.value.currentVideoId,
+            currentTitle = queue.snapshot().current?.title ?: _state.value.currentTitle,
+            currentChannelName = queue.snapshot().current?.channelName,
             isPlaying = player.isPlaying,
             isBuffering = player.playbackState == Player.STATE_BUFFERING,
             positionMs = player.currentPosition.coerceAtLeast(0L),

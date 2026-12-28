@@ -9,7 +9,14 @@ class PlaybackSpeedTest {
         assertEquals(0.75f, PlaybackSpeed.next(0.5f), 0.001f)
         assertEquals(1f, PlaybackSpeed.next(0.75f), 0.001f)
         assertEquals(2f, PlaybackSpeed.next(1.75f), 0.001f)
-        assertEquals(0.5f, PlaybackSpeed.next(2f), 0.001f)
+        assertEquals(0.25f, PlaybackSpeed.next(2f), 0.001f)
+    }
+
+    @Test
+    fun supportsQuarterSpeedThroughTwoTimes() {
+        assertEquals(0.25f, PlaybackSpeed.OPTIONS.first(), 0.001f)
+        assertEquals(2f, PlaybackSpeed.OPTIONS.last(), 0.001f)
+        assertEquals(0.5f, PlaybackSpeed.next(0.25f), 0.001f)
     }
 
     @Test

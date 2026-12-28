@@ -17,8 +17,10 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.QueuePlayNext
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -50,7 +52,8 @@ import kotlinx.coroutines.launch
 class VideoActions(
     val library: LibraryRepository,
     val session: PlaybackSession,
-    val downloads: DownloadStore
+    val downloads: DownloadStore,
+    val onNotInterested: (String) -> Unit = {}
 )
 
 val LocalVideoActions = staticCompositionLocalOf<VideoActions?> { null }
@@ -121,6 +124,24 @@ fun VideoMenuEntries(
     }
     FrameMenuItem("Add to queue", Icons.Default.AddToQueue) {
         onDismiss(); actions.session.addToQueue(entry); toast("Added to queue")
+    }
+    FrameMenuItem("Save to Watch later", Icons.Default.BookmarkAdd) {
+        onDismiss()
+        scope.launch {
+            try {
+                val added = actions.library.saveToWatchLater(videoId, title, thumbnailUrl)
+                toast(if (added) "Saved to Watch later" else "Already in Watch later")
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                toast(error.message ?: "Could not save this video.")
+            }
+        }
+    }
+    FrameMenuItem("Not interested", Icons.Default.RemoveCircleOutline) {
+        onDismiss()
+        actions.onNotInterested(videoId)
+        toast("Removed from recommendations")
     }
     FrameMenuItem("Save to playlist", Icons.Default.PlaylistAdd) { onDismiss(); onSaveToPlaylist() }
     FrameMenuItem("Download", Icons.Default.Download) {

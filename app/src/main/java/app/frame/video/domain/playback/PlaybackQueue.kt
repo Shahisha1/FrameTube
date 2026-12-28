@@ -14,7 +14,8 @@ enum class PlaybackQueueMode {
 data class PlaybackQueueEntry(
     val videoId: String,
     val title: String,
-    val thumbnailUrl: String? = null
+    val thumbnailUrl: String? = null,
+    val channelName: String? = null
 )
 
 data class PlaybackQueueSnapshot(

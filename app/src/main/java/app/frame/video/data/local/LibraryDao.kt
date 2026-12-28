@@ -99,6 +99,9 @@ interface LibraryDao {
     @Query("SELECT * FROM playlists")
     suspend fun getPlaylists(): List<PlaylistEntity>
 
+    @Query("SELECT * FROM playlists WHERE id = :playlistId LIMIT 1")
+    suspend fun getPlaylistById(playlistId: String): PlaylistEntity?
+
     @Query("SELECT * FROM playlist_entries")
     suspend fun getPlaylistEntries(): List<PlaylistEntryEntity>
 
