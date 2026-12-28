@@ -34,7 +34,7 @@ Chapters are parsed locally from timestamp lines in the video description. Tappi
 
 ## Library and feed
 
-- Recent searches and watch history can be cleared or removed from the Library/History screens. Search suggestions and history remain on-device unless deleted. Subscriptions can be exported as a shareable text list.
+- Recent searches and watch history can be cleared or removed from the Library/History screens. Search suggestions and history remain on-device unless deleted. Subscriptions can be exported as shareable JSON containing each channel ID, title and URL.
 - Playlists can be edited locally; any video or Short can be saved to a local playlist or the protected Watch later list. Watch later cannot be renamed or deleted. A playlist can be played in order as a user queue, and the watch page shows up-next controls when a queue has more than one item.
 - Home shows public uploads from locally subscribed channels and a locally built "Continue watching" shelf from saved playback positions. Entries with no known duration, no saved position or essentially finished playback are omitted.
 - Home topic chips are derived locally from recent watch titles, searches and liked videos with a small deterministic keyword builder; selecting a topic runs a real public video search for that phrase. Not interested feedback is kept locally and excluded from discovery results. No claim is made to reproduce YouTube's private recommendation algorithm.
