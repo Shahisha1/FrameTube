@@ -901,13 +901,24 @@ fun SubscriptionsScreen(
             )
             IconButton(
                 onClick = {
-                    val text = channels.joinToString("\n") { channel ->
-                        "${channel.title}\t${channel.channelUrl ?: "https://www.youtube.com/channel/${channel.id}"}"
-                    }
+                    val payload = org.json.JSONArray().apply {
+                        channels.forEach { channel ->
+                            put(
+                                org.json.JSONObject()
+                                    .put("id", channel.id)
+                                    .put("title", channel.title)
+                                    .put(
+                                        "url",
+                                        channel.channelUrl?.takeIf { it.isNotBlank() }
+                                            ?: "https://www.youtube.com/channel/${channel.id}"
+                                    )
+                            )
+                        }
+                    }.toString(2)
                     val shareIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-                        type = "text/plain"
+                        type = "application/json"
                         putExtra(android.content.Intent.EXTRA_SUBJECT, "FrameTube subscriptions")
-                        putExtra(android.content.Intent.EXTRA_TEXT, text)
+                        putExtra(android.content.Intent.EXTRA_TEXT, payload)
                     }
                     context.startActivity(android.content.Intent.createChooser(shareIntent, "Export subscriptions"))
                 },
