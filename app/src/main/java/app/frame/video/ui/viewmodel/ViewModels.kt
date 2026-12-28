@@ -11,6 +11,7 @@ import app.frame.video.domain.provider.VideoMetadataResult
 import app.frame.video.domain.provider.VideoProvider
 import app.frame.video.domain.provider.ChannelProvider
 import app.frame.video.domain.provider.ChannelProfile
+import app.frame.video.domain.provider.PlaylistSearchResult
 import app.frame.video.data.worker.MetadataEnrichmentScheduler
 import app.frame.video.core.provider.PlaybackState
 import app.frame.video.core.provider.ProviderManager
@@ -1100,6 +1101,12 @@ data class ChannelPageUiState(
     val profile: ChannelProfile? = null,
     val videos: List<VideoMetadataResult> = emptyList(),
     val shorts: List<VideoMetadataResult> = emptyList(),
+    val playlists: List<PlaylistSearchResult> = emptyList(),
+    val videosNextPage: String? = null,
+    val shortsNextPage: String? = null,
+    val playlistsNextPage: String? = null,
+    val loadingMoreTab: String? = null,
+    val loadMoreError: String? = null,
     val error: String? = null
 )
 
@@ -1113,12 +1120,14 @@ class ChannelDetailViewModel(
     val subscribed: StateFlow<Boolean> = library.observeIsSubscribed(channelId)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
     private var loadJob: Job? = null
+    private var loadMoreJob: Job? = null
 
     init { load() }
 
     fun load() {
         loadJob?.cancel()
-        _state.value = _state.value.copy(loading = true, error = null)
+        loadMoreJob?.cancel()
+        _state.value = _state.value.copy(loading = true, error = null, loadingMoreTab = null, loadMoreError = null)
         loadJob = viewModelScope.launch {
             try {
                 val saved = library.getChannel(channelId)
@@ -1144,6 +1153,10 @@ class ChannelDetailViewModel(
                     profile = profile,
                     videos = page.videos,
                     shorts = page.shorts,
+                    playlists = page.playlists,
+                    videosNextPage = page.videosNextPage,
+                    shortsNextPage = page.shortsNextPage,
+                    playlistsNextPage = page.playlistsNextPage,
                     error = null
                 )
             } catch (cancelled: CancellationException) {
@@ -1153,6 +1166,44 @@ class ChannelDetailViewModel(
                     loading = false,
                     error = error.message?.takeIf { it.isNotBlank() }
                         ?: "Could not load this channel. Check your connection and try again."
+                )
+            }
+        }
+    }
+
+    fun loadMore(tab: String) {
+        if (tab !in setOf("videos", "shorts", "playlists")) return
+        val current = _state.value
+        val token = when (tab) {
+            "videos" -> current.videosNextPage
+            "shorts" -> current.shortsNextPage
+            else -> current.playlistsNextPage
+        } ?: return
+        if (current.loading || current.loadingMoreTab != null) return
+        loadMoreJob?.cancel()
+        _state.value = current.copy(loadingMoreTab = tab, loadMoreError = null)
+        loadMoreJob = viewModelScope.launch {
+            try {
+                val page = withTimeoutOrNull(20_000L) { provider.loadMoreTab(token) }
+                    ?: throw IllegalStateException("This channel page timed out. Try again.")
+                val latest = _state.value
+                if (latest.loadingMoreTab != tab) return@launch
+                _state.value = latest.copy(
+                    videos = if (tab == "videos") (latest.videos + page.videos).distinctBy { it.videoId } else latest.videos,
+                    shorts = if (tab == "shorts") (latest.shorts + page.shorts).distinctBy { it.videoId } else latest.shorts,
+                    playlists = if (tab == "playlists") (latest.playlists + page.playlists).distinctBy { it.url } else latest.playlists,
+                    videosNextPage = if (tab == "videos") page.nextPageToken else latest.videosNextPage,
+                    shortsNextPage = if (tab == "shorts") page.nextPageToken else latest.shortsNextPage,
+                    playlistsNextPage = if (tab == "playlists") page.nextPageToken else latest.playlistsNextPage,
+                    loadingMoreTab = null,
+                    loadMoreError = null
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _state.value = _state.value.copy(
+                    loadingMoreTab = null,
+                    loadMoreError = error.message?.takeIf { it.isNotBlank() } ?: "Could not load more items. Try again."
                 )
             }
         }
