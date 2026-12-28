@@ -51,9 +51,8 @@ object HomeRecommendationEngine {
             scores[key] = (searchScores[key] ?: 0.0) +
                 (titleScores[key] ?: 0.0) + (likedScores[key] ?: 0.0)
         }
+        // Ties keep insertion order: newer items first, and the start of a title before its tail.
         val comparator = compareByDescending<Map.Entry<String, Double>> { it.value }
-            .thenBy { it.key.length }
-            .thenBy { it.key }
         val ranked = scores.entries.sortedWith(comparator).map { it.key }
         val limit = maxPersonalizedQueries.coerceIn(0, 6)
         if (limit == 0) return fallback.toList()
