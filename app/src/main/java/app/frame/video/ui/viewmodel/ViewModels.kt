@@ -725,6 +725,7 @@ class DiscoveryViewModel(
         searches: List<String>,
         likedVideos: List<VideoEntity>
     ) {
+        val dismissed = preferences.dismissedRecommendationIds.first().also { dismissedIds.value = it }
         lastDiscoveryRefreshAt = System.currentTimeMillis()
         val titles = if (personalizationEnabled) history.mapNotNull { it.title.takeIf(String::isNotBlank) } else emptyList()
         val activeSearches = if (personalizationEnabled) searches else emptyList()
@@ -771,7 +772,7 @@ class DiscoveryViewModel(
                 batches = responses.mapNotNull { (_, response) -> response?.items },
                 limit = 48
             )
-            val visibleCandidates = app.frame.video.domain.HomeRecommendationEngine.excludeDismissed(blended, dismissedIds.value)
+            val visibleCandidates = app.frame.video.domain.HomeRecommendationEngine.excludeDismissed(blended, dismissed)
             val videos = app.frame.video.domain.HomeRecommendationEngine.rank(
                 candidates = visibleCandidates,
                 recentTitles = titles,
@@ -781,7 +782,7 @@ class DiscoveryViewModel(
             )
             if (generation != discoveryGeneration) return
             val perQuery = responses.mapNotNull { (query, response) ->
-                response?.let { query to app.frame.video.domain.HomeRecommendationEngine.excludeDismissed(it.items, dismissedIds.value) }
+                response?.let { query to app.frame.video.domain.HomeRecommendationEngine.excludeDismissed(it.items, dismissed) }
             }.toMap()
             val perQueryTokens = responses.mapNotNull { (query, response) ->
                 response?.nextPageToken?.let { query to it }
@@ -830,6 +831,7 @@ class DiscoveryViewModel(
     }
 
     private suspend fun loadFeed(channels: List<ChannelEntity>) {
+        val dismissed = preferences.dismissedRecommendationIds.first().also { dismissedIds.value = it }
         if (channels.isEmpty()) {
             _state.value = _state.value.copy(
                 loading = false,
@@ -872,8 +874,11 @@ class DiscoveryViewModel(
         }
         val videos = app.frame.video.domain.HomeRecommendationEngine.appendUniqueVideos(
             emptyList(), pages.flatMap { it.second?.videos.orEmpty() }
-        ).take(60)
-        val shorts = pages.flatMap { it.second?.shorts.orEmpty() }.distinctBy { it.videoId }.take(60)
+        ).filterNot { it.videoId in dismissed }.take(60)
+        val shorts = pages.flatMap { it.second?.shorts.orEmpty() }
+            .distinctBy { it.videoId }
+            .filterNot { it.videoId in dismissed }
+            .take(60)
         val nextPages = pages.mapNotNull { (channelId, page) ->
             page?.videosNextPage?.let { channelId to it }
         }.toMap()
@@ -895,6 +900,7 @@ class DiscoveryViewModel(
         val tokens = current.subscriptionNextPages
         subscriptionMoreJob?.cancel()
         subscriptionMoreJob = viewModelScope.launch {
+            val dismissed = preferences.dismissedRecommendationIds.first().also { dismissedIds.value = it }
             _state.value = _state.value.copy(subscriptionLoadingMore = true, subscriptionMoreError = null)
             try {
                 val pages = coroutineScope {
@@ -919,7 +925,7 @@ class DiscoveryViewModel(
                     if (page == null) {
                         failed = true
                     } else {
-                        incoming += page.videos
+                        incoming += page.videos.filterNot { it.videoId in dismissed }
                         page.nextPageToken?.let { nextPages[channelId] = it } ?: nextPages.remove(channelId)
                     }
                 }
@@ -982,6 +988,7 @@ class DiscoveryViewModel(
      * results and left the pager empty.
      */
     private suspend fun loadFallbackShorts() {
+        val dismissed = preferences.dismissedRecommendationIds.first().also { dismissedIds.value = it }
         _state.value = _state.value.copy(shortsLoading = true, shortsError = null)
         try {
             // A single generic "shorts" query can return sparse or inconsistent
@@ -1004,7 +1011,7 @@ class DiscoveryViewModel(
             var shorts = app.frame.video.domain.HomeRecommendationEngine.interleave(
                 batches = filteredBatches,
                 limit = 48
-            ).distinctBy { it.videoId }.filterNot { it.videoId in dismissedIds.value }.take(40)
+            ).distinctBy { it.videoId }.filterNot { it.videoId in dismissed }.take(40)
 
             // Some extractor versions do not support the Shorts search filter.
             // Retry without it, then retain only explicitly flagged or short-duration items.
@@ -1023,7 +1030,7 @@ class DiscoveryViewModel(
                         response?.items.orEmpty().filter { it.isShortsCandidate() }
                     },
                     limit = 48
-                ).distinctBy { it.videoId }.filterNot { it.videoId in dismissedIds.value }.take(40)
+                ).distinctBy { it.videoId }.filterNot { it.videoId in dismissed }.take(40)
             }
             val error = responses.mapNotNull { it?.errorMessage }.firstOrNull()
             val timedOut = responses.all { it == null }
