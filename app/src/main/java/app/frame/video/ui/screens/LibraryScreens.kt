@@ -840,14 +840,12 @@ fun SubscriptionsScreen(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Subscriptions", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                Text(
-                    "Latest uploads from your channels",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            Text(
+                "Subscriptions",
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold
+            )
             IconButton(onClick = discovery::refresh) {
                 Icon(Icons.Default.Refresh, contentDescription = "Refresh subscriptions")
             }
@@ -856,65 +854,54 @@ fun SubscriptionsScreen(
         if (channels.isNotEmpty()) {
             LazyRow(
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 items(channels.size) { index ->
                     val channel = channels[index]
-                        Column(
-                            Modifier.width(70.dp).clickable { onOpenChannel(channel.id) },
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(7.dp)
+                    Column(
+                        Modifier.width(68.dp).clickable { onOpenChannel(channel.id) },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            Modifier.size(60.dp).clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Box(
-                                Modifier.size(60.dp).clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (!channel.thumbnailUrl.isNullOrBlank()) {
-                                    AsyncImage(
-                                        model = channel.thumbnailUrl,
-                                        contentDescription = channel.title,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize().clip(CircleShape)
-                                    )
-                                } else {
-                                    Text(channel.title.take(1).uppercase(), style = MaterialTheme.typography.titleMedium)
-                                }
+                            if (!channel.thumbnailUrl.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = channel.thumbnailUrl,
+                                    contentDescription = channel.title,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize().clip(CircleShape)
+                                )
+                            } else {
+                                Text(channel.title.take(1).uppercase(), style = MaterialTheme.typography.titleMedium)
                             }
-                            Text(
-                                channel.title,
-                                style = MaterialTheme.typography.labelSmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
                         }
+                        Text(
+                            channel.title,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         } else {
-            Text(
-                "Your channels will appear here",
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        androidx.compose.material3.HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("Latest", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text(
-                if (feed.videos.isEmpty()) " " else "${feed.videos.size} uploads",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+            EmptyState(
+                "No channels yet",
+                "Subscribe to a channel from a video to see its uploads here.",
+                "Find channels",
+                onSearch
             )
         }
 
         when {
-            feed.loading && feed.videos.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            feed.loading && feed.videos.isEmpty() -> Box(
+                Modifier.weight(1f).fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
                 CircularProgressIndicator()
             }
             feed.videos.isEmpty() -> EmptyState(
@@ -924,73 +911,21 @@ fun SubscriptionsScreen(
                 onSearch
             )
             else -> LazyColumn(
-                Modifier.fillMaxSize(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp)
             ) {
                 items(feed.videos, key = { it.videoId }) { video ->
-                    Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                            .clickable { onOpenVideo(video.videoId) }
-                            .padding(vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        Box(
-                            Modifier.width(150.dp).height(86.dp).clip(RoundedCornerShape(15.dp))
-                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        ) {
-                            if (!video.thumbnailUrl.isNullOrBlank()) {
-                                AsyncImage(
-                                    model = video.thumbnailUrl,
-                                    contentDescription = video.title,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            }
-                            video.durationSeconds?.takeIf { it > 0L }?.let { duration ->
-                                val label = if (duration >= 3600L) "%d:%02d:%02d".format(duration / 3600L, (duration % 3600L) / 60L, duration % 60L)
-                                    else "%d:%02d".format(duration / 60L, duration % 60L)
-                                Text(
-                                    label,
-                                    modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp)
-                                        .background(Color.Black.copy(alpha = 0.8f), RoundedCornerShape(7.dp))
-                                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                                    color = Color.White,
-                                    style = MaterialTheme.typography.labelSmall
-                                )
-                            }
-                        }
-                        Column(
-                            Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                video.title?.takeIf { it.isNotBlank() } ?: "YouTube video",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 3,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                video.channelName ?: "Subscribed channel",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            videoMetadataLine(video)?.let {
-                                Text(
-                                    it,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                        VideoMenuButton(video.videoId, video.title ?: "YouTube video", video.thumbnailUrl)
-                    }
+                    HomeVideoItem(
+                        videoId = video.videoId,
+                        title = video.title?.takeIf { it.isNotBlank() } ?: "YouTube video",
+                        thumbnail = video.thumbnailUrl,
+                        channel = video.channelName ?: "Subscribed channel",
+                        duration = video.durationSeconds,
+                        channelAvatar = video.channelAvatarUrl,
+                        metadataLine = videoMetadataLine(video),
+                        onClick = { onOpenVideo(video.videoId) }
+                    )
                 }
             }
         }
