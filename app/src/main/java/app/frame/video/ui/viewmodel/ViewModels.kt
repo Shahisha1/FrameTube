@@ -628,7 +628,9 @@ class DiscoveryViewModel(
         topicLoadJob = viewModelScope.launch {
             try {
                 val response = withTimeoutOrNull(12_000) { videoProvider.searchVideos(term) }
-                val items = response?.items.orEmpty().distinctBy { it.videoId }
+                val items = response?.items.orEmpty()
+                    .filterNot { it.videoId in dismissedIds.value }
+                    .distinctBy { it.videoId }
                 if (topicRequestGeneration == generation) {
                     val existing = _state.value.topicVideos[term].orEmpty()
                     val tokens = _state.value.topicNextTokens.toMutableMap()
