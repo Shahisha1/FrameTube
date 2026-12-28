@@ -773,8 +773,8 @@ private fun ExoSurface(
     var durationMs by remember(player) { mutableStateOf(0L) }
     var scrubbing by remember(player) { mutableStateOf(false) }
     var controlsVisible by remember(player) { mutableStateOf(true) }
-    var controlsLocked by remember(player) { mutableStateOf(false) }
-    var temporarySpeedActive by remember(player) { mutableStateOf(false) }
+    var controlsLocked by remember(videoId) { mutableStateOf(false) }
+    var temporarySpeedActive by remember(videoId) { mutableStateOf(false) }
     var showTrackSettings by remember(player) { mutableStateOf(false) }
     var showSleepTimer by remember(player) { mutableStateOf(false) }
     val sessionState by session.state.collectAsStateWithLifecycle()
