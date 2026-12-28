@@ -540,7 +540,13 @@ fun FrameApp(
                         onOpenChannel = { nav.navigate(Routes.channel(it)) },
                         onOpenPlaylist = { nav.navigate(Routes.playlist(it)) },
                         onPlayDownload = { id -> nav.navigate(Routes.localPlayer(id)) },
-                        onSearch = { openSearch() }
+                        onSearch = { openSearch() },
+                        onOpenDownloads = { nav.navigate(Routes.DOWNLOADS) },
+                        onOpenHistory = { nav.navigate(Routes.HISTORY) },
+                        onOpenLiked = { nav.navigate(Routes.LIKED) },
+                        onOpenPlaylists = { nav.navigate(Routes.PLAYLISTS) },
+                        onOpenSubscriptions = { nav.navigate(Routes.SUBSCRIPTIONS) },
+                        onOpenSettings = { nav.navigate(Routes.SETTINGS) }
                     )
                 }
                 composable(Routes.PLAYLISTS) { PlaylistsScreen(library, onOpenPlaylist = { nav.navigate(Routes.playlist(it)) }, onSearch = { openSearch() }) }
