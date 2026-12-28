@@ -734,7 +734,7 @@ fun PlayerScreen(
     }
 }
 
-@UnstableApi
+@OptIn(UnstableApi::class)
 @Composable
 private fun ExoSurface(
     videoId: String,
