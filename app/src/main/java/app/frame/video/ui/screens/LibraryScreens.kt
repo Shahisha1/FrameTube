@@ -2,6 +2,7 @@ package app.frame.video.ui.screens
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
@@ -524,18 +525,18 @@ fun SearchScreen(
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(
-            Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Back") }
             TextField(
                 value = query,
                 onValueChange = vm::setQuery,
-                modifier = Modifier.weight(1f).height(54.dp).focusRequester(focusRequester),
+                modifier = Modifier.weight(1f).height(48.dp)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                    .focusRequester(focusRequester),
                 singleLine = true,
-                placeholder = { Text("Search videos, channels and playlists", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                placeholder = { Text("Search FrameTube", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 trailingIcon = {
                     if (query.isNotEmpty()) IconButton(onClick = { vm.setQuery("") }) {
                         Icon(Icons.Default.Clear, contentDescription = "Clear search")
@@ -545,15 +546,22 @@ fun SearchScreen(
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { submitSearch() }),
                 colors = TextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    focusedContainerColor = MaterialTheme.colorScheme.surface,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                    disabledContainerColor = MaterialTheme.colorScheme.surface,
                     focusedIndicatorColor = Color.Transparent,
                     unfocusedIndicatorColor = Color.Transparent,
                     disabledIndicatorColor = Color.Transparent,
                     cursorColor = MaterialTheme.colorScheme.primary
                 )
             )
+            Button(
+                onClick = submitSearch,
+                modifier = Modifier.height(48.dp),
+                shape = CircleShape
+            ) {
+                Text("Search")
+            }
         }
         if (searching) {
             Row(
