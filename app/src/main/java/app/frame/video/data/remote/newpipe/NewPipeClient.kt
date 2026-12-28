@@ -1,5 +1,7 @@
 package app.frame.video.data.remote.newpipe
 
+import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Deferred
@@ -79,10 +81,16 @@ internal object NewPipeClient {
         val flight = streamFlights.compute(videoId) { _, active ->
             if (active == null || active.isCompleted) {
                 extractionScope.async {
-                    val info = StreamInfo.getInfo(
-                        ServiceList.YouTube,
-                        "https://www.youtube.com/watch?v=$videoId"
-                    )
+                    val info = try {
+                        StreamInfo.getInfo(
+                            ServiceList.YouTube,
+                            "https://www.youtube.com/watch?v=$videoId"
+                        )
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        FrameInnerTubeFallback.streamInfo(videoId) ?: throw error
+                    }
                     val completedAt = System.currentTimeMillis()
                     streamCache[videoId] = CachedStream(info, completedAt + STREAM_CACHE_TTL_MS)
                     trimStreamCache(completedAt)

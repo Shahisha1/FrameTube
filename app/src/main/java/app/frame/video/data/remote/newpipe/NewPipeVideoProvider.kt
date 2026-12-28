@@ -59,6 +59,10 @@ class NewPipeVideoProvider : VideoProvider {
         val term = query.trim()
         if (term.isBlank()) return VideoSearchResult(emptyList(), null)
         return try {
+            if (contentFilter.equals("shorts", ignoreCase = true)) {
+                val page = FrameInnerTubeShorts.search(term, pageToken)
+                return VideoSearchResult(items = page.items, nextPageToken = page.nextToken)
+            }
             val page = if (pageToken == null) {
                 NewPipeClient.search(term, contentFilter)
             } else {
