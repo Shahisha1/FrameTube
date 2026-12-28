@@ -905,17 +905,20 @@ class DiscoveryViewModel(
             val dismissed = preferences.dismissedRecommendationIds.first().also { dismissedIds.value = it }
             _state.value = _state.value.copy(subscriptionLoadingMore = true, subscriptionMoreError = null)
             try {
+                val gate = Semaphore(3)
                 val pages = coroutineScope {
                     tokens.map { (channelId, token) ->
                         async {
-                            val page = try {
-                                withTimeoutOrNull(15_000L) { channelProvider.loadMoreTab(token) }
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (_: Exception) {
-                                null
+                            gate.withPermit {
+                                val page = try {
+                                    withTimeoutOrNull(15_000L) { channelProvider.loadMoreTab(token) }
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (_: Exception) {
+                                    null
+                                }
+                                Triple(channelId, token, page)
                             }
-                            Triple(channelId, token, page)
                         }
                     }.awaitAll()
                 }
