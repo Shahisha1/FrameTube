@@ -87,6 +87,7 @@ dependencies {
     implementation(composeBom)
     androidTestImplementation(composeBom)
 
+    implementation("androidx.annotation:annotation-experimental:1.4.1")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
@@ -125,4 +126,20 @@ dependencies {
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
+}
+
+// Print a test total so CI logs show how many tests ran, not only that the task passed.
+tasks.withType<Test>().configureEach {
+    testLogging { events("failed", "skipped") }
+    addTestListener(object : TestListener {
+        override fun beforeSuite(suite: TestDescriptor) = Unit
+        override fun beforeTest(testDescriptor: TestDescriptor) = Unit
+        override fun afterTest(testDescriptor: TestDescriptor, result: TestResult) = Unit
+        override fun afterSuite(suite: TestDescriptor, result: TestResult) {
+            if (suite.parent == null) println(
+                "Tests: ${result.testCount}, passed: ${result.successfulTestCount}, " +
+                    "failed: ${result.failedTestCount}, skipped: ${result.skippedTestCount}"
+            )
+        }
+    })
 }

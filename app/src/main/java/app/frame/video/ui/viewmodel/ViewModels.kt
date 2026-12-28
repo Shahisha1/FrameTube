@@ -7,10 +7,14 @@ import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
 import androidx.paging.cachedIn
 import app.frame.video.core.provider.PlaybackResolution
+import app.frame.video.core.datastore.FramePreferences
+import app.frame.video.data.repository.RoomLibraryRepository
 import app.frame.video.domain.provider.VideoMetadataResult
 import app.frame.video.domain.provider.VideoProvider
 import app.frame.video.domain.provider.ChannelProvider
 import app.frame.video.domain.provider.ChannelProfile
+import app.frame.video.domain.provider.ChannelPageData
+import app.frame.video.domain.provider.PlaylistSearchResult
 import app.frame.video.data.worker.MetadataEnrichmentScheduler
 import app.frame.video.core.provider.PlaybackState
 import app.frame.video.core.provider.ProviderManager
@@ -27,6 +31,9 @@ import app.frame.video.domain.ContinueItem
 import app.frame.video.domain.LibraryCounts
 import app.frame.video.domain.LibraryRepository
 import app.frame.video.domain.PlaybackProgress
+import app.frame.video.domain.VideoSearchSort
+import app.frame.video.domain.mergeSearchPages
+import app.frame.video.domain.provider.VideoSearchResult
 import app.frame.video.domain.isShortsCandidate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -105,6 +112,7 @@ class LibraryViewModel(private val repo: LibraryRepository) : ViewModel() {
     }
 
     fun updatePlaylist(id: String, title: String, description: String, onDone: () -> Unit, onError: (String) -> Unit) {
+        if (id == RoomLibraryRepository.WATCH_LATER_PLAYLIST_ID) { onError("Watch later is a system list and cannot be renamed."); return }
         val cleanTitle = title.trim()
         if (cleanTitle.isBlank()) { onError("Playlist name cannot be empty."); return }
         viewModelScope.launch {
@@ -117,6 +125,7 @@ class LibraryViewModel(private val repo: LibraryRepository) : ViewModel() {
     }
 
     fun deletePlaylist(id: String, onDone: () -> Unit, onError: (String) -> Unit) {
+        if (id == RoomLibraryRepository.WATCH_LATER_PLAYLIST_ID) { onError("Watch later is a system list and cannot be deleted."); return }
         viewModelScope.launch {
             try { repo.deletePlaylist(id); onDone() }
             catch (cancelled: CancellationException) { throw cancelled }
@@ -174,6 +183,9 @@ class SearchViewModel(
     val submittedQuery: StateFlow<String> = _submittedQuery
     private val _filter = MutableStateFlow("videos")
     val filter: StateFlow<String> = _filter
+    private val _sortMode = MutableStateFlow(VideoSearchSort.RELEVANCE)
+    val sortMode: StateFlow<VideoSearchSort> = _sortMode
+    fun selectSort(mode: VideoSearchSort) { _sortMode.value = mode }
     private val _onlineResults = MutableStateFlow(app.frame.video.domain.provider.VideoSearchResult(emptyList(), null))
     val onlineResults: StateFlow<app.frame.video.domain.provider.VideoSearchResult> = _onlineResults
     private val _onlineLoading = MutableStateFlow(false)
@@ -187,6 +199,7 @@ class SearchViewModel(
     val recentSearches: StateFlow<List<SearchHistoryEntity>> =
         repo.observeSearchHistory(8).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     private var searchJob: Job? = null
+    private var loadMoreJob: Job? = null
     private var suggestionJob: Job? = null
     private var requestGeneration: Int = 0
     private var suggestionGeneration: Int = 0
@@ -196,6 +209,8 @@ class SearchViewModel(
         if (q.trim() != _submittedQuery.value) {
             requestGeneration += 1
             searchJob?.cancel()
+            loadMoreJob?.cancel()
+            _loadingMore.value = false
             _onlineResults.value = app.frame.video.domain.provider.VideoSearchResult(emptyList(), null)
             _onlineError.value = null
             _onlineLoading.value = false
@@ -208,7 +223,7 @@ class SearchViewModel(
             suggestionJob = viewModelScope.launch {
                 delay(280)
                 try {
-                    val results = onlineProvider.suggestions(term)
+                    val results = withTimeoutOrNull(5_000L) { onlineProvider.suggestions(term) }.orEmpty()
                     if (suggestionGeneration == generation &&
                         _query.value.trim() == term &&
                         _submittedQuery.value != term
@@ -261,6 +276,8 @@ class SearchViewModel(
         val generation = ++requestGeneration
         val selectedFilter = _filter.value
         searchJob?.cancel()
+        loadMoreJob?.cancel()
+        _loadingMore.value = false
         _submittedQuery.value = term
         _onlineResults.value = app.frame.video.domain.provider.VideoSearchResult(emptyList(), null)
         _onlineError.value = null
@@ -268,7 +285,9 @@ class SearchViewModel(
             _onlineLoading.value = true
             try {
                 repo.recordSearchQuery(term)
-                val result = onlineProvider.searchVideos(term, contentFilter = selectedFilter)
+                val result = withTimeoutOrNull(20_000L) {
+                    onlineProvider.searchVideos(term, contentFilter = selectedFilter)
+                } ?: VideoSearchResult(emptyList(), null, "Search timed out. Check your connection and try again.")
                 if (requestGeneration == generation && _submittedQuery.value == term && _filter.value == selectedFilter) {
                     _onlineResults.value = result
                     _onlineError.value = result.errorMessage
@@ -289,27 +308,27 @@ class SearchViewModel(
         val generation = requestGeneration
         val term = _submittedQuery.value
         val selectedFilter = _filter.value
-        viewModelScope.launch {
+        loadMoreJob?.cancel()
+        loadMoreJob = viewModelScope.launch {
             _loadingMore.value = true
             try {
-                val next = onlineProvider.searchVideos(term, token, selectedFilter)
+                val page = withTimeoutOrNull(15_000L) {
+                    onlineProvider.searchVideos(term, token, selectedFilter)
+                }
                 if (generation == requestGeneration && term == _submittedQuery.value && selectedFilter == _filter.value) {
-                    val old = _onlineResults.value
-                    _onlineResults.value = old.copy(
-                        items = (old.items + next.items).distinctBy { it.videoId },
-                        channels = (old.channels + next.channels).distinctBy { it.url },
-                        playlists = (old.playlists + next.playlists).distinctBy { it.url },
-                        nextPageToken = next.nextPageToken,
-                        errorMessage = next.errorMessage
-                    )
-                    if (next.errorMessage != null) _onlineError.value = next.errorMessage
+                    if (page == null) {
+                        _onlineError.value = "Loading more results timed out. Try again."
+                    } else {
+                        _onlineResults.value = mergeSearchPages(_onlineResults.value, page)
+                        _onlineError.value = page.errorMessage
+                    }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 if (generation == requestGeneration) _onlineError.value = "Could not load more results. Try again."
             } finally {
-                _loadingMore.value = false
+                if (generation == requestGeneration) _loadingMore.value = false
             }
         }
     }
@@ -343,15 +362,20 @@ data class SubscriptionFeedUiState(
     val topicLoading: String? = null,
     val topicLoadingMore: String? = null,
     val topicError: String? = null,
-    val topicMoreErrors: Map<String, String> = emptyMap()
+    val topicMoreErrors: Map<String, String> = emptyMap(),
+    val subscriptionNextPages: Map<String, String> = emptyMap(),
+    val subscriptionLoadingMore: Boolean = false,
+    val subscriptionMoreError: String? = null
 )
 
 class DiscoveryViewModel(
     private val repo: LibraryRepository,
     private val channelProvider: ChannelProvider,
-    private val videoProvider: VideoProvider
+    private val videoProvider: VideoProvider,
+    private val preferences: FramePreferences
 ) : ViewModel() {
-    private val _state = MutableStateFlow(SubscriptionFeedUiState())
+    // Starts as loading so Home never flashes "no videos" before the first request.
+    private val _state = MutableStateFlow(SubscriptionFeedUiState(discoveryLoading = true))
     val state: StateFlow<SubscriptionFeedUiState> = _state
 
     private data class DiscoverySource(
@@ -381,32 +405,38 @@ class DiscoveryViewModel(
     private var topicLoadJob: Job? = null
     private var topicMoreJob: Job? = null
     private var topicRequestGeneration = 0
+    private var subscriptionMoreJob: Job? = null
     private var discoveryGeneration = 0
     private var discoverySources: MutableList<DiscoverySource> = mutableListOf()
     private var discoveryExtraQueries: List<String> = emptyList()
     private var discoveryExtraIndex = 0
     private var lastDiscoveryRefreshAt = 0L
+    private var personalizationEnabled = false
+    private var signalTitles: List<String> = emptyList()
+    private var signalSearches: List<String> = emptyList()
+    private var signalLiked: List<String> = emptyList()
+    private val dismissedIds = MutableStateFlow<Set<String>>(emptySet())
 
     init {
+        viewModelScope.launch {
+            preferences.dismissedRecommendationIds.collectLatest { dismissedIds.value = it }
+        }
         viewModelScope.launch {
             repo.observeSubscribedChannels().collectLatest { channels ->
                 feedLoadJob?.cancel()
                 feedLoadJob = launch { loadFeed(channels) }
             }
         }
-        viewModelScope.launch {
-            combine(repo.observeRecentHistory(12), repo.observeSearchHistory(12)) { history, searches -> history to searches }
-                .debounce(450)
-                .distinctUntilChanged { old, new ->
-                    old.first.map { it.id to it.title } == new.first.map { it.id to it.title } &&
-                        old.second.map { it.id to it.query } == new.second.map { it.id to it.query }
-                }
-                .collectLatest { (history, searches) ->
-                    discoveryLoadJob?.cancel()
-                    discoveryLoadJob = launch { loadDiscovery(history, searches.map { it.query }) }
-                }
-        }
+        // Load once. Watching, searching or liking must not replace the feed under the user;
+        // new signals apply on the next refresh.
+        discoveryLoadJob = viewModelScope.launch { loadDiscoveryFromSignals() }
     }
+
+    private suspend fun loadDiscoveryFromSignals() = loadDiscovery(
+        repo.observeRecentHistory(12).first(),
+        repo.observeSearchHistory(12).first().map { it.query },
+        repo.observeLikedVideos().first()
+    )
 
     fun ensureShortsLoaded() {
         // The subscriptions feed may still be extracting channel Shorts. Let that
@@ -419,6 +449,30 @@ class DiscoveryViewModel(
         if (_state.value.shortsVideos.isNotEmpty() || shortsLoadJob?.isActive == true) return
         _state.value = _state.value.copy(shortsLoading = true, shortsError = null)
         shortsLoadJob = viewModelScope.launch { loadFallbackShorts() }
+    }
+
+    fun setPersonalizationEnabled(enabled: Boolean) {
+        if (personalizationEnabled == enabled) return
+        personalizationEnabled = enabled
+        refresh()
+    }
+
+    fun clearPersonalizationCache() {
+        dismissedIds.value = emptySet()
+        _state.value = _state.value.copy(topicQueries = emptyList(), discoveryContext = null)
+        viewModelScope.launch { preferences.clearDismissedRecommendations() }
+    }
+
+    fun dismissRecommendation(videoId: String) {
+        if (videoId.isBlank()) return
+        dismissedIds.value = dismissedIds.value + videoId
+        _state.value = _state.value.copy(
+            videos = _state.value.videos.filterNot { it.videoId == videoId },
+            discoveredVideos = _state.value.discoveredVideos.filterNot { it.videoId == videoId },
+            shortsVideos = _state.value.shortsVideos.filterNot { it.videoId == videoId },
+            topicVideos = _state.value.topicVideos.mapValues { (_, videos) -> videos.filterNot { it.videoId == videoId } }
+        )
+        viewModelScope.launch { preferences.dismissRecommendation(videoId) }
     }
 
     fun refreshIfStale() {
@@ -434,6 +488,7 @@ class DiscoveryViewModel(
             discoveryMoreJob?.cancel()
             shortsLoadJob?.cancel()
             shortsMoreJob?.cancel()
+            subscriptionMoreJob?.cancel()
             topicLoadJob?.cancel()
             topicMoreJob?.cancel()
             discoveryGeneration += 1
@@ -445,12 +500,7 @@ class DiscoveryViewModel(
                 shortsLoadingMore = false
             )
             feedLoadJob = launch { loadFeed(repo.observeSubscribedChannels().first()) }
-            discoveryLoadJob = launch {
-                loadDiscovery(
-                    repo.observeRecentHistory(12).first(),
-                    repo.observeSearchHistory(12).first().map { it.query }
-                )
-            }
+            discoveryLoadJob = launch { loadDiscoveryFromSignals() }
         }
     }
 
@@ -478,13 +528,16 @@ class DiscoveryViewModel(
                     rounds += 1
                     val batch = fetchNextDiscoveryBatch()
                     if (generation != discoveryGeneration) return@launch
-                    fresh = batch.items.filter { seen.add(it.videoId) }
+                    fresh = batch.items.filter { it.videoId !in dismissedIds.value && seen.add(it.videoId) }
                     more = batch.hasMore
                     lastError = batch.error
                     if (fresh.isEmpty() && batch.error != null) break
                 }
                 if (generation == discoveryGeneration) {
                     val exhaustedWithoutResults = fresh.isEmpty()
+                    fresh = app.frame.video.domain.HomeRecommendationEngine.rank(
+                        fresh, signalTitles, signalSearches, limit = fresh.size, likedTitles = signalLiked
+                    )
                     _state.value = _state.value.copy(
                         discoveryLoadingMore = false,
                         discoveredVideos = _state.value.discoveredVideos + fresh,
@@ -566,7 +619,9 @@ class DiscoveryViewModel(
         topicLoadJob = viewModelScope.launch {
             try {
                 val response = withTimeoutOrNull(12_000) { videoProvider.searchVideos(term) }
-                val items = response?.items.orEmpty().distinctBy { it.videoId }
+                val items = response?.items.orEmpty()
+                    .filterNot { it.videoId in dismissedIds.value }
+                    .distinctBy { it.videoId }
                 if (topicRequestGeneration == generation) {
                     val existing = _state.value.topicVideos[term].orEmpty()
                     val tokens = _state.value.topicNextTokens.toMutableMap()
@@ -624,7 +679,7 @@ class DiscoveryViewModel(
                 }
                 val existing = _state.value.topicVideos[term].orEmpty()
                 val seen = existing.mapTo(HashSet()) { it.videoId }
-                val fresh = response.items.filter { it.videoId.isNotBlank() && seen.add(it.videoId) }
+                val fresh = response.items.filter { it.videoId !in dismissedIds.value && it.videoId.isNotBlank() && seen.add(it.videoId) }
                 val tokens = _state.value.topicNextTokens.toMutableMap()
                 if (response.nextPageToken != null && response.nextPageToken != token) {
                     tokens[term] = response.nextPageToken
@@ -658,23 +713,30 @@ class DiscoveryViewModel(
         }
     }
 
-    private suspend fun loadDiscovery(history: List<VideoEntity>, searches: List<String>) {
+    private suspend fun loadDiscovery(
+        history: List<VideoEntity>,
+        searches: List<String>,
+        likedVideos: List<VideoEntity>
+    ) {
+        val dismissed = preferences.dismissedRecommendationIds.first().also { dismissedIds.value = it }
         lastDiscoveryRefreshAt = System.currentTimeMillis()
-        val titles = history.mapNotNull { it.title.takeIf(String::isNotBlank) }
+        val titles = if (personalizationEnabled) history.mapNotNull { it.title.takeIf(String::isNotBlank) } else emptyList()
+        val activeSearches = if (personalizationEnabled) searches else emptyList()
+        val likedTitles = if (personalizationEnabled) likedVideos.mapNotNull { it.title.takeIf(String::isNotBlank) } else emptyList()
         // Keep inferred viewing interests on-device. The network only receives
         // generic discovery requests; local history and searches rank the returned
         // candidate pool without uploading a taste profile.
         val personalQueries = app.frame.video.domain.HomeRecommendationEngine
-            .buildQueries(titles, searches)
+            .buildQueries(titles, activeSearches, likedTitles = likedTitles)
             .filterNot { it in app.frame.video.domain.HomeRecommendationEngine.candidateQueries() }
+        signalTitles = titles
+        signalSearches = activeSearches
+        signalLiked = likedTitles
         val queries = app.frame.video.domain.HomeRecommendationEngine.candidateQueries()
         val context = personalQueries.firstOrNull()
         discoveryGeneration += 1
         val generation = discoveryGeneration
         discoveryMoreJob?.cancel()
-        discoverySources = mutableListOf()
-        discoveryExtraQueries = app.frame.video.domain.HomeRecommendationEngine.moreCandidateQueries()
-        discoveryExtraIndex = 0
         _state.value = _state.value.copy(
             discoveryLoading = true,
             discoveryLoadingMore = false,
@@ -703,11 +765,28 @@ class DiscoveryViewModel(
                 batches = responses.mapNotNull { (_, response) -> response?.items },
                 limit = 48
             )
+            val visibleCandidates = app.frame.video.domain.HomeRecommendationEngine.excludeDismissed(blended, dismissed)
             val videos = app.frame.video.domain.HomeRecommendationEngine.rank(
-                candidates = blended, recentTitles = titles, recentSearches = searches, limit = 36
+                candidates = visibleCandidates,
+                recentTitles = titles,
+                recentSearches = activeSearches,
+                limit = 36,
+                likedTitles = likedTitles
             )
             if (generation != discoveryGeneration) return
-            val perQuery = responses.mapNotNull { (query, response) -> response?.let { query to it.items } }.toMap()
+            if (videos.isEmpty() && _state.value.discoveredVideos.isNotEmpty()) {
+                // A failed refresh must not wipe a feed that is already on screen.
+                _state.value = _state.value.copy(
+                    discoveryLoading = false,
+                    discoveryError = "Could not refresh. Showing the videos loaded earlier."
+                )
+                return
+            }
+            discoveryExtraQueries = app.frame.video.domain.HomeRecommendationEngine.moreCandidateQueries()
+            discoveryExtraIndex = 0
+            val perQuery = responses.mapNotNull { (query, response) ->
+                response?.let { query to app.frame.video.domain.HomeRecommendationEngine.excludeDismissed(it.items, dismissed) }
+            }.toMap()
             val perQueryTokens = responses.mapNotNull { (query, response) ->
                 response?.nextPageToken?.let { query to it }
             }.toMap()
@@ -730,7 +809,9 @@ class DiscoveryViewModel(
                     }
                 } else null,
                 discoveryMoreError = null,
-                discoveryContext = context?.let { "Based on: $it" } ?: "Picked for you",
+                discoveryContext = if (personalizationEnabled) {
+                    context?.let { "Based on: $it" } ?: "Picked for you"
+                } else "Popular and trending",
                 topicQueries = personalQueries,
                 topicVideos = perQuery,
                 topicNextTokens = perQueryTokens,
@@ -753,17 +834,28 @@ class DiscoveryViewModel(
     }
 
     private suspend fun loadFeed(channels: List<ChannelEntity>) {
+        val dismissed = preferences.dismissedRecommendationIds.first().also { dismissedIds.value = it }
         if (channels.isEmpty()) {
             _state.value = _state.value.copy(
                 loading = false,
                 videos = emptyList(),
                 error = null,
-                shortsLoading = true
+                shortsLoading = true,
+                subscriptionNextPages = emptyMap(),
+                subscriptionLoadingMore = false,
+                subscriptionMoreError = null
             )
             startFallbackShorts()
             return
         }
-        _state.value = _state.value.copy(loading = true, error = null)
+        subscriptionMoreJob?.cancel()
+        _state.value = _state.value.copy(
+            loading = true,
+            error = null,
+            subscriptionNextPages = emptyMap(),
+            subscriptionLoadingMore = false,
+            subscriptionMoreError = null
+        )
         val gate = Semaphore(3)
         val pages = coroutineScope {
             channels.map { channel ->
@@ -771,28 +863,98 @@ class DiscoveryViewModel(
                     gate.withPermit {
                         val url = channel.channelUrl?.takeIf { it.isNotBlank() }
                             ?: "https://www.youtube.com/channel/" + channel.id
-                        try {
+                        val page = try {
                             withTimeoutOrNull(20_000) { channelProvider.getChannelPage(url) }
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (_: Exception) {
                             null
                         }
+                        channel.id to page
                     }
                 }
             }.awaitAll()
         }
-        val videos = pages.flatMap { it?.videos.orEmpty() }.distinctBy { it.videoId }.take(60)
-        val shorts = pages.flatMap { it?.shorts.orEmpty() }.distinctBy { it.videoId }.take(60)
+        val videos = app.frame.video.domain.HomeRecommendationEngine.appendUniqueVideos(
+            emptyList(), pages.flatMap { it.second?.videos.orEmpty() }
+        ).filterNot { it.videoId in dismissed }.take(60)
+        val shorts = pages.flatMap { it.second?.shorts.orEmpty() }
+            .distinctBy { it.videoId }
+            .filterNot { it.videoId in dismissed }
+            .take(60)
+        val nextPages = pages.mapNotNull { (channelId, page) ->
+            page?.videosNextPage?.let { channelId to it }
+        }.toMap()
         _state.value = _state.value.copy(
             loading = false,
             videos = videos,
             error = if (videos.isEmpty()) "Could not load public videos from your saved channels. Check your connection and try again." else null,
             shortsVideos = shorts,
             shortsLoading = shorts.isEmpty(),
-            shortsError = null
+            shortsError = null,
+            subscriptionNextPages = nextPages
         )
         if (shorts.isEmpty()) startFallbackShorts()
+    }
+
+    fun loadMoreSubscriptions() {
+        val current = _state.value
+        if (current.loading || current.subscriptionLoadingMore || current.subscriptionNextPages.isEmpty()) return
+        val tokens = current.subscriptionNextPages
+        subscriptionMoreJob?.cancel()
+        subscriptionMoreJob = viewModelScope.launch {
+            val dismissed = preferences.dismissedRecommendationIds.first().also { dismissedIds.value = it }
+            _state.value = _state.value.copy(subscriptionLoadingMore = true, subscriptionMoreError = null)
+            try {
+                val gate = Semaphore(3)
+                val pages = coroutineScope {
+                    tokens.map { (channelId, token) ->
+                        async {
+                            gate.withPermit {
+                                val page = try {
+                                    withTimeoutOrNull(15_000L) { channelProvider.loadMoreTab(token) }
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (_: Exception) {
+                                    null
+                                }
+                                Triple(channelId, token, page)
+                            }
+                        }
+                    }.awaitAll()
+                }
+                val latest = _state.value
+                val nextPages = latest.subscriptionNextPages.toMutableMap()
+                val incoming = mutableListOf<VideoMetadataResult>()
+                var failed = false
+                pages.forEach { (channelId, _, page) ->
+                    if (page == null) {
+                        failed = true
+                    } else {
+                        incoming += page.videos.filterNot { it.videoId in dismissed }
+                        page.nextPageToken?.let { nextPages[channelId] = it } ?: nextPages.remove(channelId)
+                    }
+                }
+                val merged = app.frame.video.domain.HomeRecommendationEngine.appendUniqueVideos(latest.videos, incoming)
+                _state.value = latest.copy(
+                    videos = merged,
+                    subscriptionNextPages = nextPages,
+                    subscriptionLoadingMore = false,
+                    subscriptionMoreError = if (failed) {
+                        "Some channel uploads could not be loaded. Try again."
+                    } else if (incoming.isEmpty() && nextPages.isNotEmpty()) {
+                        "No new uploads were returned. You can try again."
+                    } else null
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _state.value = _state.value.copy(
+                    subscriptionLoadingMore = false,
+                    subscriptionMoreError = "Could not load more uploads. Check your connection and try again."
+                )
+            }
+        }
     }
 
     fun loadMoreShorts() {
@@ -809,7 +971,7 @@ class DiscoveryViewModel(
                     }
                     shortsSources.addLast(query to result?.nextPageToken)
                     val known = _state.value.shortsVideos.mapTo(mutableSetOf()) { it.videoId }
-                    val fresh = result?.items.orEmpty().filter { known.add(it.videoId) }
+                    val fresh = result?.items.orEmpty().filter { it.videoId !in dismissedIds.value && known.add(it.videoId) }
                     if (fresh.isNotEmpty()) {
                         _state.value = _state.value.copy(shortsVideos = _state.value.shortsVideos + fresh)
                         added = true
@@ -832,6 +994,7 @@ class DiscoveryViewModel(
      * results and left the pager empty.
      */
     private suspend fun loadFallbackShorts() {
+        val dismissed = preferences.dismissedRecommendationIds.first().also { dismissedIds.value = it }
         _state.value = _state.value.copy(shortsLoading = true, shortsError = null)
         try {
             // A single generic "shorts" query can return sparse or inconsistent
@@ -854,7 +1017,7 @@ class DiscoveryViewModel(
             var shorts = app.frame.video.domain.HomeRecommendationEngine.interleave(
                 batches = filteredBatches,
                 limit = 48
-            ).distinctBy { it.videoId }.take(40)
+            ).distinctBy { it.videoId }.filterNot { it.videoId in dismissed }.take(40)
 
             // Some extractor versions do not support the Shorts search filter.
             // Retry without it, then retain only explicitly flagged or short-duration items.
@@ -873,7 +1036,7 @@ class DiscoveryViewModel(
                         response?.items.orEmpty().filter { it.isShortsCandidate() }
                     },
                     limit = 48
-                ).distinctBy { it.videoId }.take(40)
+                ).distinctBy { it.videoId }.filterNot { it.videoId in dismissed }.take(40)
             }
             val error = responses.mapNotNull { it?.errorMessage }.firstOrNull()
             val timedOut = responses.all { it == null }
@@ -1096,6 +1259,12 @@ data class ChannelPageUiState(
     val profile: ChannelProfile? = null,
     val videos: List<VideoMetadataResult> = emptyList(),
     val shorts: List<VideoMetadataResult> = emptyList(),
+    val playlists: List<PlaylistSearchResult> = emptyList(),
+    val videosNextPage: String? = null,
+    val shortsNextPage: String? = null,
+    val playlistsNextPage: String? = null,
+    val loadingMoreTab: String? = null,
+    val loadMoreError: String? = null,
     val error: String? = null
 )
 
@@ -1109,12 +1278,14 @@ class ChannelDetailViewModel(
     val subscribed: StateFlow<Boolean> = library.observeIsSubscribed(channelId)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
     private var loadJob: Job? = null
+    private var loadMoreJob: Job? = null
 
     init { load() }
 
     fun load() {
         loadJob?.cancel()
-        _state.value = _state.value.copy(loading = true, error = null)
+        loadMoreJob?.cancel()
+        _state.value = _state.value.copy(loading = true, error = null, loadingMoreTab = null, loadMoreError = null)
         loadJob = viewModelScope.launch {
             try {
                 val saved = library.getChannel(channelId)
@@ -1140,6 +1311,10 @@ class ChannelDetailViewModel(
                     profile = profile,
                     videos = page.videos,
                     shorts = page.shorts,
+                    playlists = page.playlists,
+                    videosNextPage = page.videosNextPage,
+                    shortsNextPage = page.shortsNextPage,
+                    playlistsNextPage = page.playlistsNextPage,
                     error = null
                 )
             } catch (cancelled: CancellationException) {
@@ -1149,6 +1324,44 @@ class ChannelDetailViewModel(
                     loading = false,
                     error = error.message?.takeIf { it.isNotBlank() }
                         ?: "Could not load this channel. Check your connection and try again."
+                )
+            }
+        }
+    }
+
+    fun loadMore(tab: String) {
+        if (tab !in setOf("videos", "shorts", "playlists")) return
+        val current = _state.value
+        val token = when (tab) {
+            "videos" -> current.videosNextPage
+            "shorts" -> current.shortsNextPage
+            else -> current.playlistsNextPage
+        } ?: return
+        if (current.loading || current.loadingMoreTab != null) return
+        loadMoreJob?.cancel()
+        _state.value = current.copy(loadingMoreTab = tab, loadMoreError = null)
+        loadMoreJob = viewModelScope.launch {
+            try {
+                val page = withTimeoutOrNull(20_000L) { provider.loadMoreTab(token) }
+                    ?: throw IllegalStateException("This channel page timed out. Try again.")
+                val latest = _state.value
+                if (latest.loadingMoreTab != tab) return@launch
+                _state.value = latest.copy(
+                    videos = if (tab == "videos") (latest.videos + page.videos).distinctBy { it.videoId } else latest.videos,
+                    shorts = if (tab == "shorts") (latest.shorts + page.shorts).distinctBy { it.videoId } else latest.shorts,
+                    playlists = if (tab == "playlists") (latest.playlists + page.playlists).distinctBy { it.url } else latest.playlists,
+                    videosNextPage = if (tab == "videos") page.nextPageToken else latest.videosNextPage,
+                    shortsNextPage = if (tab == "shorts") page.nextPageToken else latest.shortsNextPage,
+                    playlistsNextPage = if (tab == "playlists") page.nextPageToken else latest.playlistsNextPage,
+                    loadingMoreTab = null,
+                    loadMoreError = null
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _state.value = _state.value.copy(
+                    loadingMoreTab = null,
+                    loadMoreError = error.message?.takeIf { it.isNotBlank() } ?: "Could not load more items. Try again."
                 )
             }
         }

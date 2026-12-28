@@ -46,6 +46,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -54,6 +58,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import app.frame.video.domain.buildHomeSections
+import app.frame.video.domain.filterRecommendations
 import app.frame.video.domain.provider.VideoMetadataResult
 import app.frame.video.ui.components.FrameFilterChip
 import app.frame.video.ui.components.VideoMenuButton
@@ -61,6 +67,8 @@ import app.frame.video.ui.viewmodel.DiscoveryViewModel
 import app.frame.video.ui.viewmodel.LibraryViewModel
 import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
+
+private const val SHORTS_SHELF_SIZE = 12
 
 fun videoMetadataLine(video: VideoMetadataResult): String? {
     val parts = buildList {
@@ -99,12 +107,18 @@ fun HomeScreen(
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
                 delay(5 * 60 * 1000L)
-                discovery.refreshIfStale()
+                // Never swap the feed while the user is scrolled into it.
+                if (listState.firstVisibleItemIndex == 0) discovery.refreshIfStale()
             }
         }
     }
+    // Remembered across tab switches so an old request is not replayed on return.
+    var handledScrollSignal by rememberSaveable { mutableStateOf(scrollToTopSignal) }
     LaunchedEffect(scrollToTopSignal) {
-        if (scrollToTopSignal > 0) listState.animateScrollToItem(0)
+        if (scrollToTopSignal != handledScrollSignal) {
+            handledScrollSignal = scrollToTopSignal
+            listState.animateScrollToItem(0)
+        }
     }
     val feed by discovery.state.collectAsStateWithLifecycle()
     var selectedTopic by rememberSaveable { mutableStateOf("All") }
@@ -121,8 +135,8 @@ fun HomeScreen(
         ) + feed.topicQueries.map { it to it }.distinctBy { it.second }
     }
 
-    LaunchedEffect(categories) {
-        if (selectedTopic != "All" && categories.none { it.second == selectedTopic }) selectedTopic = "All"
+    LaunchedEffect(categories, feed.discoveryLoading) {
+        if (!feed.discoveryLoading && selectedTopic != "All" && categories.none { it.second == selectedTopic }) selectedTopic = "All"
     }
     LaunchedEffect(selectedTopic, feed.topicVideos) {
         if (selectedTopic != "All" && selectedTopic !in feed.topicVideos && feed.topicLoading != selectedTopic) {
@@ -130,25 +144,22 @@ fun HomeScreen(
         }
     }
 
-    val allRecommendations = remember(feed.discoveredVideos, feed.videos, hideShorts, mutedKeywords, maxPerChannel) {
-        app.frame.video.domain.filterRecommendations(
-            feed.discoveredVideos.filterNot { candidate -> feed.videos.any { it.videoId == candidate.videoId } },
-            hideShorts, mutedKeywords, maxPerChannel
-        )
+    val shelfIds = remember(feed.shortsVideos, hideShorts) {
+        if (hideShorts) emptySet() else feed.shortsVideos.take(SHORTS_SHELF_SIZE).mapTo(HashSet()) { it.videoId }
     }
-    val topicRecommendations = remember(selectedTopic, feed.topicVideos[selectedTopic], hideShorts, mutedKeywords, maxPerChannel) {
+    val sections = remember(feed.videos, feed.discoveredVideos, shelfIds, hideShorts, mutedKeywords, maxPerChannel) {
+        buildHomeSections(feed.videos, feed.discoveredVideos, shelfIds, hideShorts, mutedKeywords, maxPerChannel)
+    }
+    val topicRecommendations = remember(selectedTopic, feed.topicVideos[selectedTopic], shelfIds, hideShorts, mutedKeywords, maxPerChannel) {
         if (selectedTopic == "All") emptyList() else {
-            feed.topicVideos[selectedTopic]?.let {
-                app.frame.video.domain.filterRecommendations(it, hideShorts, mutedKeywords, maxPerChannel)
-            }.orEmpty()
+            filterRecommendations(feed.topicVideos[selectedTopic].orEmpty(), hideShorts, mutedKeywords, maxPerChannel)
+                .filterNot { it.videoId in shelfIds }
         }
     }
-    val subscribedUploads = remember(feed.videos, hideShorts, mutedKeywords, maxPerChannel) {
-        app.frame.video.domain.filterRecommendations(feed.videos, hideShorts, mutedKeywords, maxPerChannel).take(8)
-    }
-    val activeVideos = if (selectedTopic == "All") allRecommendations else topicRecommendations
+    val subscriptionSection = if (selectedTopic == "All") sections.subscriptions else emptyList()
+    val activeVideos = if (selectedTopic == "All") sections.recommended else topicRecommendations
     val activeLoading = if (selectedTopic == "All") {
-        feed.discoveryLoading && allRecommendations.isEmpty()
+        feed.discoveryLoading && sections.recommended.isEmpty()
     } else {
         feed.topicLoading == selectedTopic && topicRecommendations.isEmpty()
     }
@@ -188,7 +199,7 @@ fun HomeScreen(
     ) {
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().testTag("home-feed"),
             contentPadding = PaddingValues(bottom = 22.dp),
             verticalArrangement = Arrangement.spacedBy(0.dp)
         ) {
@@ -212,9 +223,39 @@ fun HomeScreen(
                 }
             }
 
+            val refreshError = feed.discoveryError
+            if (selectedTopic == "All" && refreshError != null && activeVideos.isNotEmpty()) {
+                item(key = "home-refresh-error") {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            refreshError,
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        TextButton(onClick = { discovery.refresh() }) { Text("Try again") }
+                    }
+                }
+            }
+
+            if (subscriptionSection.isNotEmpty()) {
+                item(key = "home-subscriptions-header") {
+                    HomeSectionHeader("From your subscriptions", onSeeAll = onOpenChannels)
+                }
+                items(subscriptionSection, key = { "subscription-" + it.videoId }) { video ->
+                    HomeFeedItem(video) { onOpenRecommendation(video.videoId, subscriptionSection) }
+                }
+                if (activeVideos.isNotEmpty()) {
+                    item(key = "home-recommended-header") { HomeSectionHeader("Recommended") }
+                }
+            }
+
             when {
                 activeLoading -> item(key = "home-loading") { HomeLoadingSkeleton(count = 2) }
-                activeVideos.isEmpty() -> item(key = "home-empty") {
+                activeVideos.isEmpty() && subscriptionSection.isEmpty() -> item(key = "home-empty") {
                     val message = if (selectedTopic == "All") {
                         feed.discoveryError ?: "No videos are available right now."
                     } else {
@@ -251,7 +292,7 @@ fun HomeScreen(
                                     },
                                     shape = CircleShape
                                 ) { Text(if (selectedTopic == "All") "Search videos" else "Search this topic") }
-                                if (selectedTopic == "All" && subscribedUploads.isEmpty()) {
+                                if (selectedTopic == "All") {
                                     OutlinedButton(onClick = onOpenChannels, shape = CircleShape) { Text("Browse subscriptions") }
                                 }
                             }
@@ -264,16 +305,7 @@ fun HomeScreen(
             val restBatch = activeVideos.drop(6)
             val keyPrefix = if (selectedTopic == "All") "recommendation-" else "topic-"
             items(firstBatch, key = { keyPrefix + it.videoId }) { video ->
-                HomeVideoItem(
-                    videoId = video.videoId,
-                    title = video.title?.takeIf { it.isNotBlank() } ?: "Untitled video",
-                    thumbnail = video.thumbnailUrl,
-                    channel = video.channelName ?: "YouTube",
-                    duration = video.durationSeconds,
-                    channelAvatar = video.channelAvatarUrl,
-                    metadataLine = videoMetadataLine(video),
-                    onClick = { onOpenRecommendation(video.videoId, activeVideos) }
-                )
+                HomeFeedItem(video) { onOpenRecommendation(video.videoId, activeVideos) }
             }
 
             if (!hideShorts) {
@@ -281,16 +313,7 @@ fun HomeScreen(
             }
 
             items(restBatch, key = { keyPrefix + it.videoId }) { video ->
-                HomeVideoItem(
-                    videoId = video.videoId,
-                    title = video.title?.takeIf { it.isNotBlank() } ?: "Untitled video",
-                    thumbnail = video.thumbnailUrl,
-                    channel = video.channelName ?: "YouTube",
-                    duration = video.durationSeconds,
-                    channelAvatar = video.channelAvatarUrl,
-                    metadataLine = videoMetadataLine(video),
-                    onClick = { onOpenRecommendation(video.videoId, activeVideos) }
-                )
+                HomeFeedItem(video) { onOpenRecommendation(video.videoId, activeVideos) }
             }
 
             if (selectedTopic == "All") {
@@ -351,6 +374,36 @@ fun HomeScreen(
 }
 
 @Composable
+private fun HomeSectionHeader(title: String, onSeeAll: (() -> Unit)? = null) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 16.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            title,
+            modifier = Modifier.weight(1f).semantics { heading() },
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold
+        )
+        if (onSeeAll != null) TextButton(onClick = onSeeAll) { Text("See all") }
+    }
+}
+
+@Composable
+private fun HomeFeedItem(video: VideoMetadataResult, onClick: () -> Unit) {
+    HomeVideoItem(
+        videoId = video.videoId,
+        title = video.title?.takeIf { it.isNotBlank() } ?: "Untitled video",
+        thumbnail = video.thumbnailUrl,
+        channel = video.channelName ?: "YouTube",
+        duration = video.durationSeconds,
+        channelAvatar = video.channelAvatarUrl,
+        metadataLine = videoMetadataLine(video),
+        onClick = onClick
+    )
+}
+
+@Composable
 private fun HomeShortsShelf(
     feed: app.frame.video.ui.viewmodel.SubscriptionFeedUiState,
     onOpenShorts: (String?) -> Unit
@@ -375,7 +428,7 @@ private fun HomeShortsShelf(
                 contentPadding = PaddingValues(horizontal = 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                items(feed.shortsVideos.take(12), key = { "short-${it.videoId}" }) { short ->
+                items(feed.shortsVideos.take(SHORTS_SHELF_SIZE), key = { "short-${it.videoId}" }) { short ->
                     Column(
                         Modifier.width(152.dp).clickable { onOpenShorts(short.videoId) },
                         verticalArrangement = Arrangement.spacedBy(7.dp)
@@ -393,16 +446,6 @@ private fun HomeShortsShelf(
                                     modifier = Modifier.fillMaxSize()
                                 )
                             }
-                            Text(
-                                "SHORTS",
-                                modifier = Modifier.align(Alignment.BottomStart).padding(9.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(Color.Black.copy(alpha = 0.72f))
-                                    .padding(horizontal = 7.dp, vertical = 3.dp),
-                                color = Color.White,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold
-                            )
                         }
                         Text(
                             short.title?.takeIf { it.isNotBlank() } ?: "Untitled Short",
@@ -434,7 +477,8 @@ private fun HomeShortsShelf(
 @Composable
 private fun HomeLoadingSkeleton(count: Int = 3) {
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
+            .semantics { contentDescription = "Loading videos" },
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         repeat(count) {

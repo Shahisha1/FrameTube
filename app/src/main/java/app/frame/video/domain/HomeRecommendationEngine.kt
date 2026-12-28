@@ -23,9 +23,15 @@ object HomeRecommendationEngine {
     /** Generic queries used to keep the Home feed loading after the first page. */
     fun moreCandidateQueries(): List<String> = moreFallback
 
-    fun buildQueries(recentTitles: List<String>, recentSearches: List<String> = emptyList(), maxPersonalizedQueries: Int = 3): List<String> {
+    fun buildQueries(
+        recentTitles: List<String>,
+        recentSearches: List<String> = emptyList(),
+        maxPersonalizedQueries: Int = 3,
+        likedTitles: List<String> = emptyList()
+    ): List<String> {
         val searchScores = linkedMapOf<String, Double>()
         val titleScores = linkedMapOf<String, Double>()
+        val likedScores = linkedMapOf<String, Double>()
         fun add(target: MutableMap<String, Double>, text: String, weight: Double) {
             val words = tokenize(text).take(12)
             if (words.size == 1) target[words[0]] = (target[words[0]] ?: 0.0) + weight
@@ -39,13 +45,14 @@ object HomeRecommendationEngine {
         }
         recentSearches.take(12).forEachIndexed { i, q -> add(searchScores, q, 2.8 * decay(i)) }
         recentTitles.take(12).forEachIndexed { i, title -> add(titleScores, title, decay(i)) }
+        likedTitles.take(12).forEachIndexed { i, title -> add(likedScores, title, 1.8 * decay(i)) }
         val scores = linkedMapOf<String, Double>()
-        (searchScores.keys + titleScores.keys).forEach { key ->
-            scores[key] = (searchScores[key] ?: 0.0) + (titleScores[key] ?: 0.0)
+        (searchScores.keys + titleScores.keys + likedScores.keys).forEach { key ->
+            scores[key] = (searchScores[key] ?: 0.0) +
+                (titleScores[key] ?: 0.0) + (likedScores[key] ?: 0.0)
         }
+        // Ties keep insertion order: newer items first, and the start of a title before its tail.
         val comparator = compareByDescending<Map.Entry<String, Double>> { it.value }
-            .thenBy { it.key.length }
-            .thenBy { it.key }
         val ranked = scores.entries.sortedWith(comparator).map { it.key }
         val limit = maxPersonalizedQueries.coerceIn(0, 6)
         if (limit == 0) return fallback.toList()
@@ -53,21 +60,33 @@ object HomeRecommendationEngine {
         // Keep both recent searches and recent watch titles represented when both exist.
         if (limit >= 2) {
             val topSearch = searchScores.entries.sortedWith(comparator).firstOrNull()?.key
-            val topTitle = titleScores.entries.sortedWith(comparator).firstOrNull()?.key
+            val topTitle = titleScores.entries.sortedWith(comparator).map { it.key }
+                .firstOrNull { topSearch == null || !sharesWord(topSearch, it) }
             if (topSearch != null && topTitle != null && topSearch != topTitle) {
                 selected += topSearch
                 selected += topTitle
             }
         }
-        ranked.forEach { if (selected.size < limit && it !in selected) selected += it }
+        // Each topic chip must add something: skip phrases that repeat a word already covered.
+        ranked.forEach { candidate ->
+            if (selected.size < limit && selected.none { sharesWord(it, candidate) }) selected += candidate
+        }
         return (selected + fallback).distinct()
     }
 
-    fun rank(candidates: List<VideoMetadataResult>, recentTitles: List<String>, recentSearches: List<String>, limit: Int = 36, maxPerChannel: Int = 3): List<VideoMetadataResult> {
+    fun rank(
+        candidates: List<VideoMetadataResult>,
+        recentTitles: List<String>,
+        recentSearches: List<String>,
+        limit: Int = 36,
+        maxPerChannel: Int = 3,
+        likedTitles: List<String> = emptyList()
+    ): List<VideoMetadataResult> {
         if (limit <= 0 || candidates.isEmpty()) return emptyList()
         val weights = mutableMapOf<String, Double>()
         recentSearches.take(12).forEachIndexed { i, q -> tokenize(q).forEach { weights[it] = (weights[it] ?: 0.0) + 3.0 * decay(i) } }
         recentTitles.take(12).forEachIndexed { i, title -> tokenize(title).forEach { weights[it] = (weights[it] ?: 0.0) + 1.1 * decay(i) } }
+        likedTitles.take(12).forEachIndexed { i, title -> tokenize(title).forEach { weights[it] = (weights[it] ?: 0.0) + 2.0 * decay(i) } }
         val ranked = candidates.mapIndexed { index, video ->
             val words = tokenize(video.title.orEmpty())
             val score = words.sumOf { weights[it] ?: 0.0 } / (1.0 + (words.size.coerceAtLeast(1) - 1) * 0.08)
@@ -84,6 +103,20 @@ object HomeRecommendationEngine {
         return (preferred + deferred).take(limit)
     }
 
+    fun excludeDismissed(
+        candidates: List<VideoMetadataResult>,
+        dismissedIds: Set<String>
+    ): List<VideoMetadataResult> = candidates.filterNot { it.videoId in dismissedIds }
+
+    fun appendUniqueVideos(
+        existing: List<VideoMetadataResult>,
+        incoming: List<VideoMetadataResult>
+    ): List<VideoMetadataResult> =
+        (existing + incoming).asSequence()
+            .filter { it.videoId.isNotBlank() }
+            .distinctBy { it.videoId }
+            .toList()
+
     fun interleave(batches: List<List<VideoMetadataResult>>, limit: Int = 36): List<VideoMetadataResult> {
         if (limit <= 0) return emptyList()
         val result = ArrayList<VideoMetadataResult>(limit)
@@ -96,6 +129,8 @@ object HomeRecommendationEngine {
         }
         return result
     }
+
+    private fun sharesWord(a: String, b: String): Boolean = a.split(' ').any { it in b.split(' ') }
 
     private fun decay(index: Int): Double = 0.86.pow(index)
     private fun tokenize(text: String): List<String> = text.lowercase(Locale.ROOT)

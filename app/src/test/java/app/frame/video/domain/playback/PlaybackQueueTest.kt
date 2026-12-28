@@ -24,6 +24,17 @@ class PlaybackQueueTest {
     }
 
     @Test
+    fun queuePreservesChannelMetadataForMiniPlayer() {
+        val queue = PlaybackQueue()
+        queue.replace(
+            listOf(PlaybackQueueEntry("video-1", "A video", "https://example.com/thumb.jpg", "A channel")),
+            mode = PlaybackQueueMode.SINGLE
+        )
+        assertEquals("A channel", queue.snapshot().current?.channelName)
+        assertEquals("https://example.com/thumb.jpg", queue.snapshot().current?.thumbnailUrl)
+    }
+
+    @Test
     fun nextAndPreviousMoveWithinBounds() {
         val queue = PlaybackQueue()
         queue.replace(listOf(item("a"), item("b"), item("c")), 0, PlaybackQueueMode.USER)

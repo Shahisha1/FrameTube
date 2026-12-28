@@ -34,6 +34,8 @@ class FramePreferences(private val context: Context) {
     private val subscriptionNotificationsKey = booleanPreferencesKey("subscription_notifications_enabled")
     private val deArrowEnabledKey = booleanPreferencesKey("dearrow_enabled")
     private val returnDislikeEnabledKey = booleanPreferencesKey("return_dislike_enabled")
+    private val personalizationEnabledKey = booleanPreferencesKey("personalization_enabled")
+    private val dismissedRecommendationsKey = stringSetPreferencesKey("dismissed_recommendation_ids")
 
     val darkMode: Flow<Boolean?> = context.frameDataStore.data.map { it[darkModeKey] }
     val contentCountry: Flow<String> = context.frameDataStore.data.map { it[contentCountryKey] ?: "NP" }
@@ -56,14 +58,18 @@ class FramePreferences(private val context: Context) {
     val subscriptionNotificationsEnabled: Flow<Boolean> = context.frameDataStore.data.map { it[subscriptionNotificationsKey] ?: false }
     val deArrowEnabled: Flow<Boolean> = context.frameDataStore.data.map { it[deArrowEnabledKey] ?: false }
     val returnDislikeEnabled: Flow<Boolean> = context.frameDataStore.data.map { it[returnDislikeEnabledKey] ?: false }
+    val personalizationEnabled: Flow<Boolean> = context.frameDataStore.data.map { it[personalizationEnabledKey] ?: false }
+    val dismissedRecommendationIds: Flow<Set<String>> = context.frameDataStore.data.map { it[dismissedRecommendationsKey] ?: emptySet() }
 
     suspend fun setContentCountry(countryCode: String) {
         val normalized = countryCode.uppercase().takeIf { it in CONTENT_COUNTRIES } ?: "NP"
         context.frameDataStore.edit { it[contentCountryKey] = normalized }
     }
 
-    suspend fun setDarkMode(enabled: Boolean) {
-        context.frameDataStore.edit { it[darkModeKey] = enabled }
+    suspend fun setDarkMode(enabled: Boolean?) {
+        context.frameDataStore.edit {
+            if (enabled == null) it.remove(darkModeKey) else it[darkModeKey] = enabled
+        }
     }
 
     suspend fun setDynamicColor(enabled: Boolean) {
@@ -114,6 +120,23 @@ class FramePreferences(private val context: Context) {
 
     suspend fun setReturnDislike(enabled: Boolean) {
         context.frameDataStore.edit { it[returnDislikeEnabledKey] = enabled }
+    }
+
+    suspend fun setPersonalizationEnabled(enabled: Boolean) {
+        context.frameDataStore.edit { it[personalizationEnabledKey] = enabled }
+    }
+
+    suspend fun dismissRecommendation(videoId: String) {
+        if (videoId.isBlank()) return
+        context.frameDataStore.edit { prefs ->
+            val recent = (prefs[dismissedRecommendationsKey] ?: emptySet())
+                .filterNot { it == videoId } + videoId
+            prefs[dismissedRecommendationsKey] = recent.takeLast(500).toSet()
+        }
+    }
+
+    suspend fun clearDismissedRecommendations() {
+        context.frameDataStore.edit { it.remove(dismissedRecommendationsKey) }
     }
 
     companion object {

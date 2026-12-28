@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import app.frame.video.data.download.DownloadStore
@@ -42,6 +43,7 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+@androidx.annotation.OptIn(markerClass = [UnstableApi::class])
 @Composable
 fun LocalDownloadPlayerScreen(videoId: String, store: DownloadStore, onBack: () -> Unit) {
     val context = LocalContext.current

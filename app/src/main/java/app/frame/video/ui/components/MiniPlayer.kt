@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
 import app.frame.video.R
 import kotlin.math.abs
@@ -55,10 +56,12 @@ import kotlinx.coroutines.launch
  * Floating bar above the bottom navigation that keeps the video running.
  * Tap or swipe up to open it; swipe sideways to close it.
  */
+@androidx.annotation.OptIn(markerClass = [UnstableApi::class])
 @Composable
 fun MiniPlayer(
     player: Player,
     title: String,
+    channelName: String?,
     isPlaying: Boolean,
     positionMs: Long,
     durationMs: Long,
@@ -119,14 +122,22 @@ fun MiniPlayer(
                     // Taps belong to the bar, not the video view.
                     Box(Modifier.fillMaxSize().clickable(onClickLabel = "Open player", onClick = onOpen))
                 }
-                Text(
-                    title.ifBlank { "Now playing" },
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        title.ifBlank { "Now playing" },
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        channelName?.takeIf { it.isNotBlank() } ?: "Now playing",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 IconButton(onClick = onTogglePlay, modifier = Modifier.size(40.dp)) {
                     Icon(
                         if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,

@@ -137,8 +137,9 @@ private data class NavItem(val route: String, val label: String, val icon: Image
 fun FrameApp(
     container: AppContainer,
     darkTheme: Boolean,
+    themeMode: String,
     dynamicColor: Boolean,
-    onToggleTheme: (Boolean) -> Unit,
+    onSetThemeMode: (String) -> Unit,
     onToggleDynamicColor: (Boolean) -> Unit,
     isInPip: Boolean = false,
     onEnterPip: () -> Unit = {},
@@ -152,7 +153,7 @@ fun FrameApp(
     val context = LocalContext.current
     val library: LibraryViewModel = viewModel(factory = viewModelFactory { initializer { LibraryViewModel(container.library) } })
     val search: SearchViewModel = viewModel(factory = viewModelFactory { initializer { SearchViewModel(container.library, container.providerManager.metadataProvider("newpipe")!!) } })
-    val discovery: DiscoveryViewModel = viewModel(factory = viewModelFactory { initializer { DiscoveryViewModel(container.library, container.channelProvider, container.providerManager.metadataProvider("newpipe")!!) } })
+    val discovery: DiscoveryViewModel = viewModel(factory = viewModelFactory { initializer { DiscoveryViewModel(container.library, container.channelProvider, container.providerManager.metadataProvider("newpipe")!!, container.preferences) } })
     val importVm: ImportViewModel = viewModel(factory = viewModelFactory { initializer { ImportViewModel(container.importer, container.contentResolver, container.metadataEnrichmentScheduler) } })
     val piped by container.preferences.pipedConfig.collectAsStateWithLifecycle(initialValue = PipedConfig(false, ""))
     val sponsorBlockEnabled by container.preferences.sponsorBlockEnabled.collectAsStateWithLifecycle(initialValue = true)
@@ -164,6 +165,8 @@ fun FrameApp(
     val maxPerChannel by container.preferences.maxPerChannel.collectAsStateWithLifecycle(initialValue = 3)
     val autoplayEnabled by container.preferences.autoplayEnabled.collectAsStateWithLifecycle(initialValue = true)
     val subscriptionNotificationsEnabled by container.preferences.subscriptionNotificationsEnabled.collectAsStateWithLifecycle(initialValue = false)
+    val personalizationEnabled by container.preferences.personalizationEnabled.collectAsStateWithLifecycle(initialValue = false)
+    LaunchedEffect(personalizationEnabled) { discovery.setPersonalizationEnabled(personalizationEnabled) }
     LaunchedEffect(subscriptionNotificationsEnabled) {
         if (subscriptionNotificationsEnabled) SubscriptionNotificationWorker.schedule(context)
         else SubscriptionNotificationWorker.cancel(context)
@@ -188,6 +191,7 @@ fun FrameApp(
     val isRootDestination = items.any { item -> destination?.hierarchy?.any { it.route == item.route } == true }
     val showNavigation = !isWatchDestination && !isShortsDestination
     val sessionState by container.playbackSession.state.collectAsStateWithLifecycle()
+    val discoveryState by discovery.state.collectAsStateWithLifecycle()
     val view = LocalView.current
     SideEffect {
         val window = (context as? android.app.Activity)?.window ?: return@SideEffect
@@ -216,7 +220,7 @@ fun FrameApp(
     val miniEntry = sessionState.queue.current?.takeIf { it.videoId == sessionState.currentVideoId }
     val showMiniPlayer = !isInPip && !isWatchDestination && !isShortsDestination && miniEntry != null
 
-    val videoActions = remember(container) { VideoActions(container.library, container.playbackSession, container.downloads) }
+    val videoActions = remember(container, discovery) { VideoActions(container.library, container.playbackSession, container.downloads, discovery::dismissRecommendation) }
     CompositionLocalProvider(LocalVideoActions provides videoActions) {
     Scaffold(
         containerColor = if (isShortsDestination) Color.Black else MaterialTheme.colorScheme.background,
@@ -354,6 +358,7 @@ fun FrameApp(
                                 MiniPlayer(
                                     player = container.playbackSession.player,
                                     title = entry.title.ifBlank { sessionState.currentTitle ?: "Now playing" },
+                                    channelName = entry.channelName ?: sessionState.currentChannelName,
                                     isPlaying = sessionState.isPlaying,
                                     positionMs = sessionState.positionMs,
                                     durationMs = sessionState.durationMs,
@@ -418,14 +423,15 @@ fun FrameApp(
                                             .clickable(role = Role.Tab) {
                                                 when (item.route) {
                                                     Routes.HOME -> {
-                                                        if (!selected) {
+                                                        if (selected) {
+                                                            homeScrollRequest += 1
+                                                        } else {
                                                             nav.navigate(Routes.HOME) {
                                                                 popUpTo(nav.graph.findStartDestination().id) { saveState = true }
                                                                 launchSingleTop = true
                                                                 restoreState = true
                                                             }
                                                         }
-                                                        homeScrollRequest += 1
                                                     }
                                                     Routes.SEARCH -> {
                                                         if (isSearchDestination) searchFocusRequest += 1 else openSearch()
@@ -508,14 +514,14 @@ fun FrameApp(
                         },
                         onOpenVideo = openVideo,
                         onOpenRecommendation = { id, videos ->
-                            val entries = videos.map { PlaybackQueueEntry(it.videoId, it.title.orEmpty(), it.thumbnailUrl) }
+                            val entries = videos.map { PlaybackQueueEntry(it.videoId, it.title.orEmpty(), it.thumbnailUrl, it.channelName) }
                             val startIndex = entries.indexOfFirst { it.videoId == id }.coerceAtLeast(0)
                             container.playbackSession.setQueue(entries, PlaybackQueueMode.AUTOPLAY, startIndex)
                             openVideo(id)
                         },
                         onOpenShorts = { selectedId ->
                             val shorts = discovery.state.value.shortsVideos
-                            val entries = shorts.map { PlaybackQueueEntry(it.videoId, it.title.orEmpty(), it.thumbnailUrl) }
+                            val entries = shorts.map { PlaybackQueueEntry(it.videoId, it.title.orEmpty(), it.thumbnailUrl, it.channelName) }
                             val startIndex = selectedId?.let { id -> entries.indexOfFirst { it.videoId == id } }?.takeIf { it >= 0 } ?: 0
                             if (entries.isNotEmpty()) container.playbackSession.setQueue(entries, PlaybackQueueMode.SHORTS, startIndex)
                             nav.navigate(Routes.SHORTS)
@@ -540,7 +546,8 @@ fun FrameApp(
                                 restoreState = true
                             }
                         },
-                        onOpenSearch = { openSearch() }
+                        onOpenSearch = { openSearch() },
+                        onOpenChannel = { channelId -> nav.navigate(Routes.channel(channelId)) }
                     )
                 }
                 composable(Routes.SUBSCRIPTIONS) { SubscriptionsScreen(library, discovery, onSearch = { openSearch() }, onOpenChannel = { nav.navigate(Routes.channel(it)) }, onOpenVideo = openVideo) }
@@ -623,8 +630,8 @@ fun FrameApp(
                 composable(Routes.DOWNLOADS) { DownloadsScreen(container.downloads) { id -> nav.navigate(Routes.localPlayer(id)) } }
                 composable(Routes.SETTINGS) {
                     SettingsScreen(
-                        darkTheme = darkTheme,
-                        onToggleTheme = onToggleTheme,
+                        themeMode = themeMode,
+                        onSetThemeMode = onSetThemeMode,
                         dynamicColor = dynamicColor,
                         onToggleDynamicColor = onToggleDynamicColor,
                         accentPalette = accentPalette,
@@ -648,6 +655,24 @@ fun FrameApp(
                         onSetAutoplayEnabled = { enabled -> scope.launch { container.preferences.setAutoplayEnabled(enabled) } },
                         subscriptionNotificationsEnabled = subscriptionNotificationsEnabled,
                         onSetSubscriptionNotificationsEnabled = { enabled -> scope.launch { container.preferences.setSubscriptionNotificationsEnabled(enabled) } },
+                        personalizationEnabled = personalizationEnabled,
+                        personalizationTopics = discoveryState.topicQueries,
+                        onSetPersonalizationEnabled = { enabled -> scope.launch { container.preferences.setPersonalizationEnabled(enabled) } },
+                        onExportPersonalizationData = {
+                            val payload = org.json.JSONObject()
+                                .put("format", "frametube-local-recommendation-topics")
+                                .put("topics", org.json.JSONArray(discoveryState.topicQueries))
+                                .toString(2)
+                            val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                type = "application/json"
+                                putExtra(android.content.Intent.EXTRA_TEXT, payload)
+                            }
+                            context.startActivity(android.content.Intent.createChooser(intent, "Export recommendation topics"))
+                        },
+                        onClearPersonalizationData = {
+                            discovery.clearPersonalizationCache()
+                            scope.launch { container.preferences.setPersonalizationEnabled(false) }
+                        },
                         onImport = { openImport() },
                         onDeleteData = { library.deleteAll { } }
                     )

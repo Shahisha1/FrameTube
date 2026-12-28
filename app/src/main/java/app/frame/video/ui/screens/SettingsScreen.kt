@@ -55,8 +55,8 @@ private val sponsorCategories = listOf(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
-    darkTheme: Boolean,
-    onToggleTheme: (Boolean) -> Unit,
+    themeMode: String,
+    onSetThemeMode: (String) -> Unit,
     dynamicColor: Boolean,
     onToggleDynamicColor: (Boolean) -> Unit,
     accentPalette: String,
@@ -80,6 +80,11 @@ fun SettingsScreen(
     onSetAutoplayEnabled: (Boolean) -> Unit,
     subscriptionNotificationsEnabled: Boolean,
     onSetSubscriptionNotificationsEnabled: (Boolean) -> Unit,
+    personalizationEnabled: Boolean,
+    personalizationTopics: List<String>,
+    onSetPersonalizationEnabled: (Boolean) -> Unit,
+    onExportPersonalizationData: () -> Unit,
+    onClearPersonalizationData: () -> Unit,
     onImport: () -> Unit,
     onDeleteData: () -> Unit
 ) {
@@ -88,6 +93,8 @@ fun SettingsScreen(
     var showConsent by remember { mutableStateOf(false) }
     var showCountryPicker by remember { mutableStateOf(false) }
     var showDelete by remember { mutableStateOf(false) }
+    var showPersonalizationDetails by remember { mutableStateOf(false) }
+    var showClearPersonalization by remember { mutableStateOf(false) }
     val urlValid = PipedApi.normalizeInstanceUrl(urlText) != null
     val supportsDynamicColor = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val context = LocalContext.current
@@ -112,8 +119,9 @@ fun SettingsScreen(
         SettingsSection("Appearance") {
             Text("Theme", style = MaterialTheme.typography.titleSmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FrameFilterChip("Light", selected = !darkTheme, onClick = { onToggleTheme(false) })
-                FrameFilterChip("Dark", selected = darkTheme, onClick = { onToggleTheme(true) })
+                FrameFilterChip("System", selected = themeMode == "system", onClick = { onSetThemeMode("system") })
+                FrameFilterChip("Light", selected = themeMode == "light", onClick = { onSetThemeMode("light") })
+                FrameFilterChip("Dark", selected = themeMode == "dark", onClick = { onSetThemeMode("dark") })
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             SettingSwitch(
@@ -257,6 +265,38 @@ fun SettingsScreen(
             }
         }
 
+        SettingsSection("Personalisation") {
+            SettingSwitch(
+                "Personalised Home feed",
+                "Use your watch history, searches and liked videos to rank a generic video pool. Interests stay on this device.",
+                personalizationEnabled,
+                onCheckedChange = onSetPersonalizationEnabled
+            )
+            SettingRow(
+                "Inspect local interests",
+                "See the topics FrameTube inferred on this device.",
+                if (personalizationTopics.isEmpty()) "Empty" else "${personalizationTopics.size} topics",
+                MaterialTheme.colorScheme.primary
+            ) { showPersonalizationDetails = true }
+            OutlinedButton(
+                onClick = onExportPersonalizationData,
+                enabled = personalizationTopics.isNotEmpty(),
+                modifier = Modifier.fillMaxWidth().height(46.dp),
+                shape = CircleShape
+            ) { Text("Export topics as JSON") }
+            OutlinedButton(
+                onClick = { showClearPersonalization = true },
+                enabled = true,
+                modifier = Modifier.fillMaxWidth().height(46.dp),
+                shape = CircleShape
+            ) { Text("Clear local interests and feedback") }
+            Text(
+                "Only generic discovery searches are sent to the provider. FrameTube does not upload your watch history, search terms or inferred interests.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
         SettingsSection("Playback source") {
             Text("Piped", style = MaterialTheme.typography.titleMedium)
             Text("Use a Piped server you choose as an alternate playback source. Off by default.", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -328,6 +368,50 @@ fun SettingsScreen(
         text = { Text("This is an unofficial third-party service and may stop working. The server you choose can see video IDs and your IP address. Frame does not send your account or Takeout files.") },
         confirmButton = { Button(onClick = { showConsent = false; onSetPiped(true, urlText) }) { Text("I understand") } },
         dismissButton = { TextButton(onClick = { showConsent = false }) { Text("Cancel") } }
+    )
+    if (showPersonalizationDetails) AlertDialog(
+        onDismissRequest = { showPersonalizationDetails = false },
+        title = { Text("Your local interests") },
+        text = {
+            Column(
+                Modifier.fillMaxWidth().height(280.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    "These topic phrases are derived locally from your recent watch history, searches and liked videos.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (personalizationTopics.isEmpty()) {
+                    Text("No topics have been inferred yet.")
+                } else {
+                    personalizationTopics.forEach { topic ->
+                        Text(topic, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { showPersonalizationDetails = false }) { Text("Close") } },
+        dismissButton = {
+            TextButton(
+                onClick = { showPersonalizationDetails = false; onExportPersonalizationData() },
+                enabled = personalizationTopics.isNotEmpty()
+            ) { Text("Export") }
+        }
+    )
+    if (showClearPersonalization) AlertDialog(
+        onDismissRequest = { showClearPersonalization = false },
+        title = { Text("Clear local interests?") },
+        text = {
+            Text("This clears inferred topics and your Not interested feedback, then turns personalisation off. Your watch history, liked videos and search history remain in your library.")
+        },
+        confirmButton = {
+            Button(
+                onClick = { showClearPersonalization = false; onClearPersonalizationData() },
+                shape = CircleShape
+            ) { Text("Clear interests") }
+        },
+        dismissButton = { TextButton(onClick = { showClearPersonalization = false }) { Text("Cancel") } }
     )
     if (showDelete) AlertDialog(
         onDismissRequest = { showDelete = false },

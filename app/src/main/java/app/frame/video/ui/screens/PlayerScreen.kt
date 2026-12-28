@@ -42,6 +42,8 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Schedule
@@ -83,6 +85,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -90,7 +94,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -106,6 +109,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.C
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.Tracks
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.ui.PlayerView
@@ -206,6 +210,10 @@ fun PlayerScreen(
     val videoTitle = (if (deArrowEnabled) communityTitle else null)?.takeIf { it.isNotBlank() }
         ?: metadata?.title?.takeIf { it.isNotBlank() }
         ?: "Video"
+    LaunchedEffect(videoId, metadata?.title, metadata?.thumbnailUrl) {
+        val title = metadata?.title?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+        session.updateCurrentMetadata(videoId, title, metadata?.thumbnailUrl, metadata?.channelName)
+    }
     val metadataLine = metadata?.let { info ->
         listOfNotNull(
             info.viewCount?.takeIf { it >= 0L }?.let { "${compactVideoCount(it)} views" },
@@ -726,6 +734,7 @@ fun PlayerScreen(
     }
 }
 
+@androidx.annotation.OptIn(markerClass = [UnstableApi::class])
 @Composable
 private fun ExoSurface(
     videoId: String,
@@ -766,19 +775,27 @@ private fun ExoSurface(
     var positionMs by remember(player) { mutableStateOf(player.currentPosition) }
     var durationMs by remember(player) { mutableStateOf(0L) }
     var scrubbing by remember(player) { mutableStateOf(false) }
-    var controlsVisible by remember(player) { mutableStateOf(true) }
-    var showTrackSettings by remember(player) { mutableStateOf(false) }
+    var controlsVisible by remember(player, videoId) { mutableStateOf(true) }
+    var controlsLocked by remember(videoId) { mutableStateOf(false) }
+    var temporarySpeedActive by remember(videoId) { mutableStateOf(false) }
+    var showTrackSettings by remember(player, videoId) { mutableStateOf(false) }
     var showSleepTimer by remember(player) { mutableStateOf(false) }
     val sessionState by session.state.collectAsStateWithLifecycle()
     var playerSize by remember { mutableStateOf(IntSize.Zero) }
-    var dragHint by remember { mutableStateOf<String?>(null) }
+    var dragHint by remember(videoId) { mutableStateOf<String?>(null) }
+    var controlsInteraction by remember(player, videoId) { mutableStateOf(0) }
+    fun revealControls() {
+        controlsVisible = true
+        controlsInteraction += 1
+    }
     val activity = remember(context) { context.findActivity() }
-    val density = LocalDensity.current
-    val swipeThresholdPx = with(density) { 110.dp.toPx() }
+    val originalBrightness = remember(activity) {
+        activity?.window?.attributes?.screenBrightness ?: -1f
+    }
     val originalOrientation = remember(activity) { activity?.requestedOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
     val setFullscreen: (Boolean) -> Unit = { enabled ->
+        onFullscreenChanged(enabled)
         activity?.let { host ->
-            onFullscreenChanged(enabled)
             host.requestedOrientation = if (enabled) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else originalOrientation
             val bars = WindowInsetsControllerCompat(host.window, host.window.decorView)
             if (enabled) {
@@ -789,9 +806,21 @@ private fun ExoSurface(
             }
         }
     }
+    // A queue transition can replace the video without leaving this composable.
+    // If it happens in fullscreen, restore the host window before the next item renders.
+    DisposableEffect(videoId, fullscreen) {
+        onDispose {
+            if (fullscreen) setFullscreen(false)
+        }
+    }
     DisposableEffect(activity) {
         onDispose {
             activity?.requestedOrientation = originalOrientation
+            activity?.window?.let { window ->
+                val attributes = window.attributes
+                attributes.screenBrightness = originalBrightness
+                window.attributes = attributes
+            }
             activity?.let { WindowInsetsControllerCompat(it.window, it.window.decorView).show(WindowInsetsCompat.Type.systemBars()) }
         }
     }
@@ -850,10 +879,16 @@ private fun ExoSurface(
             delay(500)
         }
     }
-    LaunchedEffect(controlsVisible, isPlaying) {
-        if (controlsVisible && isPlaying) {
+    LaunchedEffect(controlsVisible, isPlaying, controlsLocked, controlsInteraction) {
+        if (controlsVisible && isPlaying && !controlsLocked) {
             delay(2_600)
             controlsVisible = false
+        }
+    }
+    LaunchedEffect(dragHint) {
+        if (dragHint != null) {
+            delay(900)
+            dragHint = null
         }
     }
     LaunchedEffect(player) {
@@ -906,6 +941,7 @@ private fun ExoSurface(
                     this.player = player
                     useController = false
                     setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+                    keepScreenOn = true
                 }
             },
             update = { it.player = player },
@@ -913,8 +949,11 @@ private fun ExoSurface(
         )
         if (!isInPip) Box(
             Modifier.fillMaxSize()
-                .pointerInput(player, videoId, playerSize) {
-                    if (playerSize.width <= 0 || playerSize.height <= 0) return@pointerInput
+                .semantics {
+                    contentDescription = "Video player gestures. Double tap either side to skip ten seconds. Swipe up or down on the left to change brightness, or on the right to change volume. Press and hold for temporary two times speed."
+                }
+                .pointerInput(player, videoId, playerSize, controlsLocked) {
+                    if (controlsLocked || playerSize.width <= 0 || playerSize.height <= 0) return@pointerInput
                     var totalDx = 0f
                     var totalDy = 0f
                     var axis = 0
@@ -933,7 +972,7 @@ private fun ExoSurface(
                             pendingSeek = null
                             startPosition = player.currentPosition.coerceAtLeast(0L)
                             dragHint = null
-                            controlsVisible = true
+                            revealControls()
                         },
                         onDrag = { change, dragAmount ->
                             change.consume()
@@ -941,11 +980,9 @@ private fun ExoSurface(
                             totalDy += dragAmount.y
                             if (axis == 0) {
                                 if (abs(totalDx) > viewConfiguration.touchSlop || abs(totalDy) > viewConfiguration.touchSlop) {
-                                    axis = when {
-                                        abs(totalDx) > abs(totalDy) -> 1
-                                        startX in (playerSize.width * 0.30f)..(playerSize.width * 0.70f) -> 3
-                                        else -> 2
-                                    }
+                                    // Horizontal movement seeks; vertical movement adjusts the
+                                    // left-side brightness or right-side system volume.
+                                    axis = if (abs(totalDx) > abs(totalDy)) 1 else 2
                                     if (axis == 2) {
                                         startLevel = if (leftSide) {
                                             activity?.window?.attributes?.screenBrightness?.takeIf { it >= 0f } ?: 0.5f
@@ -996,14 +1033,10 @@ private fun ExoSurface(
                                     positionMs = target
                                     vm.positionMs = target
                                 }
-                            } else if (axis == 3 && abs(totalDy) >= swipeThresholdPx) {
-                                if (totalDy < 0f) setFullscreen(true)
-                                else if (fullscreen) setFullscreen(false) else onBack()
                             }
                             pendingSeek = null
-                            dragHint = null
                             axis = 0
-                            controlsVisible = true
+                            revealControls()
                         },
                         onDragCancel = {
                             pendingSeek = null
@@ -1012,24 +1045,47 @@ private fun ExoSurface(
                         }
                     )
                 }
-                .pointerInput(player, videoId, playerSize) {
-                    detectTapGestures(
-                        onDoubleTap = { tapOffset ->
-                            if (tapOffset.x < playerSize.width / 2f) {
-                                player.seekBack()
-                                dragHint = "−10 seconds"
-                            } else {
-                                player.seekForward()
-                                dragHint = "+10 seconds"
+                .pointerInput(player, videoId, playerSize, controlsLocked) {
+                    if (controlsLocked) {
+                        detectTapGestures(onTap = { revealControls() })
+                    } else {
+                        detectTapGestures(
+                            onPress = {
+                                val original = player.playbackParameters
+                                try {
+                                    tryAwaitRelease()
+                                } finally {
+                                    if (temporarySpeedActive) {
+                                        player.playbackParameters = PlaybackParameters(original.speed, original.pitch)
+                                        temporarySpeedActive = false
+                                    }
+                                }
+                            },
+                            onLongPress = {
+                                val current = player.playbackParameters
+                                player.playbackParameters = PlaybackParameters(2f, current.pitch)
+                                temporarySpeedActive = true
+                                revealControls()
+                            },
+                            onDoubleTap = { tapOffset ->
+                                if (tapOffset.x < playerSize.width / 2f) {
+                                    player.seekBack()
+                                    dragHint = "−10 seconds"
+                                } else {
+                                    player.seekForward()
+                                    dragHint = "+10 seconds"
+                                }
+                                revealControls()
+                            },
+                            onTap = {
+                                if (controlsVisible) controlsVisible = false else revealControls()
                             }
-                            controlsVisible = true
-                        },
-                        onTap = { controlsVisible = !controlsVisible }
-                    )
+                        )
+                    }
                 }
         )
         AnimatedVisibility(
-            visible = controlsVisible && !isInPip,
+            visible = (controlsVisible || controlsLocked) && !isInPip,
             enter = fadeIn(animationSpec = tween(140)),
             exit = fadeOut(animationSpec = tween(110))
         ) {
@@ -1042,6 +1098,19 @@ private fun ExoSurface(
                     )
                 )
             )
+            if (controlsLocked) {
+                Box(
+                    Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.24f)),
+                    contentAlignment = Alignment.TopEnd
+                ) {
+                    IconButton(
+                        onClick = { controlsLocked = false; revealControls() },
+                        modifier = Modifier.padding(8.dp).background(Color.Black.copy(alpha = 0.58f), CircleShape)
+                    ) {
+                        Icon(Icons.Default.LockOpen, contentDescription = "Unlock player controls", tint = Color.White)
+                    }
+                }
+            } else {
             IconButton(
                 onClick = onBack,
                 modifier = Modifier.align(Alignment.TopStart).padding(8.dp)
@@ -1060,6 +1129,9 @@ private fun ExoSurface(
                 IconButton(onClick = { showSleepTimer = true }) {
                     Icon(Icons.Default.Schedule, contentDescription = "Sleep timer", tint = Color.White)
                 }
+                IconButton(onClick = { controlsLocked = true; revealControls() }) {
+                    Icon(Icons.Default.Lock, contentDescription = "Lock player controls", tint = Color.White)
+                }
                 if (onEnterPip != null) {
                     IconButton(onClick = onEnterPip) {
                         Icon(Icons.Default.PictureInPictureAlt, contentDescription = "Play in picture-in-picture", tint = Color.White)
@@ -1072,7 +1144,7 @@ private fun ExoSurface(
                 horizontalArrangement = Arrangement.spacedBy(26.dp)
             ) {
                 IconButton(
-                    onClick = { player.seekBack(); controlsVisible = true },
+                    onClick = { player.seekBack(); revealControls() },
                     modifier = Modifier.size(48.dp).background(Color.Black.copy(alpha = 0.38f), CircleShape)
                 ) {
                     Icon(Icons.Default.Replay10, contentDescription = "Back 10 seconds", tint = Color.White)
@@ -1081,7 +1153,7 @@ private fun ExoSurface(
                     onClick = {
                         if (player.isPlaying) player.pause() else player.play()
                         isPlaying = player.isPlaying
-                        controlsVisible = true
+                        revealControls()
                     },
                     modifier = Modifier.size(58.dp).background(Color.Black.copy(alpha = 0.48f), CircleShape)
                 ) {
@@ -1093,7 +1165,7 @@ private fun ExoSurface(
                     )
                 }
                 IconButton(
-                    onClick = { player.seekForward(); controlsVisible = true },
+                    onClick = { player.seekForward(); revealControls() },
                     modifier = Modifier.size(48.dp).background(Color.Black.copy(alpha = 0.38f), CircleShape)
                 ) {
                     Icon(Icons.Default.Forward10, contentDescription = "Forward 10 seconds", tint = Color.White)
@@ -1105,7 +1177,7 @@ private fun ExoSurface(
             ) {
                 Slider(
                     value = positionMs.coerceIn(0L, durationMs.coerceAtLeast(1L)).toFloat(),
-                    onValueChange = { scrubbing = true; positionMs = it.toLong(); controlsVisible = true },
+                    onValueChange = { scrubbing = true; positionMs = it.toLong(); revealControls() },
                     onValueChangeFinished = { player.seekTo(positionMs); scrubbing = false },
                     valueRange = 0f..durationMs.coerceAtLeast(1L).toFloat(),
                     enabled = durationMs > 0L,
@@ -1126,7 +1198,7 @@ private fun ExoSurface(
                         onClick = {
                             val next = PlaybackSpeed.next(savedSpeed)
                             scope.launch { preferences.setPlaybackSpeed(next) }
-                            controlsVisible = true
+                            revealControls()
                         }
                     ) {
                         Text(PlaybackSpeed.label(savedSpeed), color = Color.White)
@@ -1141,6 +1213,17 @@ private fun ExoSurface(
                 }
             }
             }
+            }
+        }
+        if (temporarySpeedActive && !isInPip) {
+            Text(
+                "2×",
+                modifier = Modifier.align(Alignment.Center).background(Color.Black.copy(alpha = 0.72f), CircleShape)
+                    .padding(horizontal = 16.dp, vertical = 9.dp),
+                color = Color.White,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
         }
         dragHint?.let { hint ->
             Text(
