@@ -342,7 +342,8 @@ data class SubscriptionFeedUiState(
     val topicNextTokens: Map<String, String> = emptyMap(),
     val topicLoading: String? = null,
     val topicLoadingMore: String? = null,
-    val topicError: String? = null
+    val topicError: String? = null,
+    val topicMoreErrors: Map<String, String> = emptyMap()
 )
 
 class DiscoveryViewModel(
@@ -440,6 +441,7 @@ class DiscoveryViewModel(
             _state.value = _state.value.copy(
                 topicLoading = null,
                 topicLoadingMore = null,
+                topicMoreErrors = emptyMap(),
                 shortsLoadingMore = false
             )
             feedLoadJob = launch { loadFeed(repo.observeSubscribedChannels().first()) }
@@ -485,9 +487,10 @@ class DiscoveryViewModel(
                     _state.value = _state.value.copy(
                         discoveryLoadingMore = false,
                         discoveredVideos = _state.value.discoveredVideos + fresh,
-                        discoveryHasMore = if (exhaustedWithoutResults) false else more,
+                        // Keep failed sources retryable. The UI pauses auto-pagination while an error is shown.
+                        discoveryHasMore = more,
                         discoveryMoreError = if (exhaustedWithoutResults) {
-                            lastError ?: "Could not load more videos right now."
+                            lastError ?: "No new videos were returned. Try again."
                         } else null
                     )
                 }
@@ -532,7 +535,9 @@ class DiscoveryViewModel(
         results.forEach { (source, nextToken, response) ->
             source.fetched = true
             if (response == null) {
-                discoverySources.remove(source)
+                // Keep a failed first-page query queued, or retain its current page token.
+                source.fetched = source.nextPageToken != null
+                error = error ?: "Could not reach a discovery source. Try again."
             } else {
                 response.errorMessage?.let { error = it }
                 source.nextPageToken = nextToken
@@ -551,7 +556,12 @@ class DiscoveryViewModel(
         val generation = ++topicRequestGeneration
         topicLoadJob?.cancel()
         topicMoreJob?.cancel()
-        _state.value = _state.value.copy(topicLoading = term, topicLoadingMore = null, topicError = null)
+        _state.value = _state.value.copy(
+            topicLoading = term,
+            topicLoadingMore = null,
+            topicError = null,
+            topicMoreErrors = _state.value.topicMoreErrors - term
+        )
         topicLoadJob = viewModelScope.launch {
             try {
                 val response = withTimeoutOrNull(12_000) { videoProvider.searchVideos(term) }
@@ -585,43 +595,64 @@ class DiscoveryViewModel(
 
     fun refreshTopic(query: String) = loadTopic(query, forceRefresh = true)
 
-    /** Appends the next page for the selected topic chip. */
+    /** Appends a topic page. Failed pages keep their token so the user can retry. */
     fun loadMoreTopic(query: String) {
         val term = query.trim()
         val token = _state.value.topicNextTokens[term] ?: return
         if (term.isEmpty() || _state.value.topicLoading == term || _state.value.topicLoadingMore == term) return
         if (term !in _state.value.topicVideos) return
+        val generation = topicRequestGeneration
         topicMoreJob?.cancel()
-        _state.value = _state.value.copy(topicLoadingMore = term)
+        _state.value = _state.value.copy(
+            topicLoadingMore = term,
+            topicMoreErrors = _state.value.topicMoreErrors - term
+        )
         topicMoreJob = viewModelScope.launch {
             try {
                 val response = withTimeoutOrNull(12_000) {
                     videoProvider.searchVideos(term, pageToken = token)
                 }
+                if (generation != topicRequestGeneration) return@launch
                 if (response == null) {
-                    val tokens = _state.value.topicNextTokens.toMutableMap()
-                    tokens.remove(term)
-                    _state.value = _state.value.copy(topicLoadingMore = null, topicNextTokens = tokens)
+                    _state.value = _state.value.copy(
+                        topicLoadingMore = null,
+                        topicMoreErrors = _state.value.topicMoreErrors +
+                            (term to "This topic timed out. Check your connection and try again.")
+                    )
                     return@launch
                 }
                 val existing = _state.value.topicVideos[term].orEmpty()
                 val seen = existing.mapTo(HashSet()) { it.videoId }
-                val fresh = response.items.filter { seen.add(it.videoId) }
+                val fresh = response.items.filter { it.videoId.isNotBlank() && seen.add(it.videoId) }
                 val tokens = _state.value.topicNextTokens.toMutableMap()
-                response.nextPageToken?.let { tokens[term] = it } ?: tokens.remove(term)
+                if (response.nextPageToken != null && response.nextPageToken != token) {
+                    tokens[term] = response.nextPageToken
+                } else {
+                    tokens.remove(term)
+                }
+                val errors = if (response.errorMessage != null) {
+                    _state.value.topicMoreErrors + (term to response.errorMessage)
+                } else {
+                    _state.value.topicMoreErrors - term
+                }
                 _state.value = _state.value.copy(
                     topicLoadingMore = null,
                     topicVideos = if (fresh.isEmpty()) _state.value.topicVideos
                         else _state.value.topicVideos + (term to (existing + fresh)),
                     topicNextTokens = tokens,
+                    topicMoreErrors = errors,
                     topicError = if (response.errorMessage != null && existing.isEmpty()) response.errorMessage else _state.value.topicError
                 )
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                val tokens = _state.value.topicNextTokens.toMutableMap()
-                tokens.remove(term)
-                _state.value = _state.value.copy(topicLoadingMore = null, topicNextTokens = tokens)
+                if (generation == topicRequestGeneration) {
+                    _state.value = _state.value.copy(
+                        topicLoadingMore = null,
+                        topicMoreErrors = _state.value.topicMoreErrors +
+                            (term to "Could not load more videos. Try again.")
+                    )
+                }
             }
         }
     }

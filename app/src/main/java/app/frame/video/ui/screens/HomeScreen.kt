@@ -161,16 +161,18 @@ fun HomeScreen(
     }
     LaunchedEffect(
         nearFeedEnd, selectedTopic, activeVideos.size,
-        feed.discoveryLoading, feed.discoveryLoadingMore, feed.discoveryHasMore,
-        feed.topicLoading, feed.topicLoadingMore, feed.topicNextTokens[selectedTopic]
+        feed.discoveryLoading, feed.discoveryLoadingMore, feed.discoveryHasMore, feed.discoveryMoreError,
+        feed.topicLoading, feed.topicLoadingMore, feed.topicNextTokens[selectedTopic], feed.topicMoreErrors[selectedTopic]
     ) {
         if (!nearFeedEnd || activeVideos.isEmpty()) return@LaunchedEffect
         if (selectedTopic == "All") {
-            if (!feed.discoveryLoading && !feed.discoveryLoadingMore && feed.discoveryHasMore) {
+            if (!feed.discoveryLoading && !feed.discoveryLoadingMore && feed.discoveryHasMore &&
+                feed.discoveryMoreError == null
+            ) {
                 discovery.loadMoreDiscovery()
             }
         } else if (feed.topicLoading != selectedTopic && feed.topicLoadingMore != selectedTopic &&
-            feed.topicNextTokens.containsKey(selectedTopic)
+            feed.topicNextTokens.containsKey(selectedTopic) && feed.topicMoreErrors[selectedTopic] == null
         ) {
             discovery.loadMoreTopic(selectedTopic)
         }
@@ -306,12 +308,35 @@ fun HomeScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            OutlinedButton(onClick = discovery::loadMoreDiscovery, shape = CircleShape) { Text("Try again") }
+                            OutlinedButton(
+                                onClick = {
+                                    if (feed.discoveryHasMore) discovery.loadMoreDiscovery() else discovery.refresh()
+                                },
+                                shape = CircleShape
+                            ) { Text(if (feed.discoveryHasMore) "Try again" else "Refresh") }
                         }
                     }
                 }
             } else if (feed.topicLoadingMore == selectedTopic) {
                 item(key = "topic-loading-more") { HomeLoadingSkeleton(count = 1) }
+            } else if (feed.topicMoreErrors[selectedTopic] != null) {
+                item(key = "topic-load-more-error") {
+                    Column(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            feed.topicMoreErrors[selectedTopic].orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        OutlinedButton(
+                            onClick = { discovery.loadMoreTopic(selectedTopic) },
+                            shape = CircleShape
+                        ) { Text("Try again") }
+                    }
+                }
             }
         }
     }
