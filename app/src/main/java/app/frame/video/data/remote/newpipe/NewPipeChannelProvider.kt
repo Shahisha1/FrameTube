@@ -32,7 +32,7 @@ class NewPipeChannelProvider : ChannelProvider {
         if (page == null) return null
         // Keep a bounded cursor cache without invalidating every active channel's page token.
         // A full clear here made pagination fail once a user followed enough channels.
-        if (pageCursors.size >= 128) pageCursors.keys.firstOrNull()?.let(pageCursors::remove)
+        if (pageCursors.size >= 512) pageCursors.keys.firstOrNull()?.let(pageCursors::remove)
         return UUID.randomUUID().toString().also { token ->
             pageCursors[token] = TabCursor(channelId, kind, handler, page)
         }
