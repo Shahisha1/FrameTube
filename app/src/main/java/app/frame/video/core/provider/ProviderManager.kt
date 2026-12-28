@@ -72,6 +72,11 @@ class ProviderManager(
         }
     }
 
+    /** Drop a possibly expired URL before retrying extraction for the same video. */
+    fun invalidatePlayback(videoId: String) {
+        playbackCache.remove(videoId)
+    }
+
     /** Resolves and caches a source without creating a player or recording a view. */
     suspend fun prefetchPlayback(videoId: String): PlaybackResolution = resolvePlayback(videoId)
 

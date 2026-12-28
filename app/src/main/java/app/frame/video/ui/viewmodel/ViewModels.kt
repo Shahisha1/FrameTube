@@ -945,6 +945,8 @@ class PlayerViewModel(
     val state: StateFlow<PlayerUiState> = _state
     var positionMs: Long = 0
     private var historyEntryId: Long? = null
+    private var loadJob: Job? = null
+    private var loadGeneration = 0
     private val _communityTitle = MutableStateFlow<String?>(null)
     val communityTitle: StateFlow<String?> = _communityTitle
     private val _votes = MutableStateFlow<CommunityVotes?>(null)
@@ -955,15 +957,37 @@ class PlayerViewModel(
     init { load() }
 
     fun load() {
+        val generation = ++loadGeneration
+        loadJob?.cancel()
         _state.value = PlayerUiState.Loading
-        viewModelScope.launch {
-            when (val result = providers.resolvePlayback(videoId)) {
-                is PlaybackResolution.Ready -> {
-                    if (positionMs == 0L) positionMs = PlaybackProgress.resumePositionMs(savedPositionSeconds())
-                    recordPlayOnce()
-                    _state.value = PlayerUiState.Ready(result)
+        loadJob = viewModelScope.launch {
+            try {
+                val result = withTimeoutOrNull(25_000L) { providers.resolvePlayback(videoId) }
+                    ?: PlaybackResolution.Failed(
+                        PlaybackState.NETWORK_ERROR,
+                        "Playback source lookup timed out. Check your connection and try again."
+                    )
+                if (generation != loadGeneration) return@launch
+                when (result) {
+                    is PlaybackResolution.Ready -> {
+                        if (positionMs == 0L) positionMs = PlaybackProgress.resumePositionMs(savedPositionSeconds())
+                        recordPlayOnce()
+                        if (generation == loadGeneration) _state.value = PlayerUiState.Ready(result)
+                    }
+                    is PlaybackResolution.Failed -> {
+                        _state.value = PlayerUiState.Failed(result.state, result.message)
+                    }
                 }
-                is PlaybackResolution.Failed -> _state.value = PlayerUiState.Failed(result.state, result.message)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (generation == loadGeneration) {
+                    _state.value = PlayerUiState.Failed(
+                        PlaybackState.NETWORK_ERROR,
+                        error.message?.takeIf { it.isNotBlank() }
+                            ?: "Could not load this video. Check your connection and try again."
+                    )
+                }
             }
         }
     }

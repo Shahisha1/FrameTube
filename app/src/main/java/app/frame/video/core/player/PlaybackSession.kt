@@ -11,6 +11,7 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import app.frame.video.core.provider.PlaybackResolution
+import app.frame.video.core.provider.PlaybackState
 import app.frame.video.core.provider.ProviderManager
 import app.frame.video.domain.playback.PlaybackQueue
 import app.frame.video.domain.playback.PlaybackQueueEntry
@@ -257,7 +258,11 @@ class PlaybackSession(
     }
 
     fun retryCurrent() {
-        queue.snapshot().current?.let(::requestQueueEntry)
+        val entry = queue.snapshot().current ?: return
+        // A manual retry starts a fresh retry budget and must not reuse an expired CDN URL.
+        recoveryVideoId = entry.videoId
+        recoveryAttempts = 0
+        recoverPlayback(entry, player.currentPosition.coerceAtLeast(0L))
     }
 
     fun playPrevious() {
@@ -339,7 +344,7 @@ class PlaybackSession(
         val generation = requestGeneration
         resolutionJob = scope.launch {
             try {
-                when (val result = providers.resolvePlayback(entry.videoId)) {
+                when (val result = resolvePlayback(entry.videoId)) {
                     is PlaybackResolution.Ready -> {
                         if (generation == requestGeneration) applyResolved(entry, result, 0L)
                     }
@@ -373,6 +378,13 @@ class PlaybackSession(
         }
     }
 
+    private suspend fun resolvePlayback(videoId: String): PlaybackResolution =
+        withTimeoutOrNull(25_000L) { providers.resolvePlayback(videoId) }
+            ?: PlaybackResolution.Failed(
+                PlaybackState.NETWORK_ERROR,
+                "Playback source lookup timed out. Check your connection and try again."
+            )
+
     private fun invalidatePendingResolution() {
         requestGeneration += 1
         resolutionJob?.cancel()
@@ -388,6 +400,7 @@ class PlaybackSession(
 
     private fun recoverPlayback(entry: PlaybackQueueEntry, positionMs: Long) {
         invalidatePendingResolution()
+        providers.invalidatePlayback(entry.videoId)
         val generation = requestGeneration
         _state.value = _state.value.copy(
             currentVideoId = entry.videoId,
@@ -399,7 +412,7 @@ class PlaybackSession(
         )
         resolutionJob = scope.launch {
             try {
-                when (val result = providers.resolvePlayback(entry.videoId)) {
+                when (val result = resolvePlayback(entry.videoId)) {
                     is PlaybackResolution.Ready -> if (generation == requestGeneration) {
                         applyResolved(entry, result, positionMs)
                     }

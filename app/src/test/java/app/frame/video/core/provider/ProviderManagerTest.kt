@@ -62,6 +62,26 @@ class ProviderManagerTest {
         assertEquals(2, calls)
     }
 
+    @Test
+    fun invalidatingPlaybackForcesFreshStreamResolution() = runBlocking {
+        var calls = 0
+        val provider = CountingProvider {
+            calls += 1
+            PlaybackResolution.Ready("https://example.test/stream-$calls", "video/mp4", "test")
+        }
+        val manager = ProviderManager(emptyList<VideoProvider>(), listOf(provider))
+
+        val first = manager.resolvePlayback("abcdefghijk")
+        manager.invalidatePlayback("abcdefghijk")
+        val second = manager.resolvePlayback("abcdefghijk")
+
+        assertTrue(first is PlaybackResolution.Ready)
+        assertTrue(second is PlaybackResolution.Ready)
+        assertEquals(2, calls)
+        assertEquals("https://example.test/stream-1", (first as PlaybackResolution.Ready).uri)
+        assertEquals("https://example.test/stream-2", (second as PlaybackResolution.Ready).uri)
+    }
+
     private class CountingProvider(
         private val result: suspend () -> PlaybackResolution
     ) : PlaybackProvider {
