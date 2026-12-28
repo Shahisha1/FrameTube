@@ -9,14 +9,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.ui.text.style.TextOverflow
 import android.content.Context
-import android.content.res.Configuration
-import androidx.compose.ui.platform.LocalConfiguration
-import app.frame.video.ui.components.PlayerSeekBar
-import app.frame.video.ui.components.WatchLayout
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.ui.text.style.TextOverflow
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
 import android.media.AudioManager

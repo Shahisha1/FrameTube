@@ -125,7 +125,6 @@ import app.frame.video.ui.viewmodel.SearchViewModel
 import app.frame.video.ui.viewmodel.DiscoveryViewModel
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.material3.Surface
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
