@@ -57,47 +57,16 @@ import java.util.Locale
 
 @Composable
 fun EmptyState(title: String, hint: String, actionLabel: String? = null, onAction: (() -> Unit)? = null) {
-    Column(
-        Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 28.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow
-        ) {
-            Column(
-                Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 24.dp),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    title,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    hint,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
-                if (actionLabel != null && onAction != null) {
-                    Spacer(Modifier.height(18.dp))
-                    Button(
-                        onClick = onAction,
-                        shape = CircleShape,
-                        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp)
-                    ) { Text(actionLabel) }
-                }
-            }
+    Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(8.dp))
+        Text(hint, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        if (actionLabel != null && onAction != null) {
+            Spacer(Modifier.height(16.dp))
+            Button(onClick = onAction, shape = CircleShape, contentPadding = PaddingValues(horizontal = 24.dp, vertical = 12.dp)) { Text(actionLabel) }
         }
     }
 }
-
 @Composable
 fun FrameFilterChip(
     label: String,
@@ -191,100 +160,26 @@ fun VideoRow(
     trailingContent: (@Composable () -> Unit)? = null
 ) {
     val title = video.title.takeIf { it.isNotBlank() && it != video.id } ?: "Video title unavailable"
-    val thumbnail = video.thumbnailUrl?.takeIf { it.isNotBlank() }
-        ?: "https://i.ytimg.com/vi/${video.id}/hqdefault.jpg"
-    Row(
-        Modifier.fillMaxWidth().clickable(onClickLabel = "Open video") { onOpen(video.id) }
-            .padding(horizontal = 14.dp, vertical = 7.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.Top
-    ) {
-        Box(Modifier.size(150.dp, 84.dp)) {
-            if (thumbnail.isNotBlank()) {
+    val thumbnail = video.thumbnailUrl?.takeIf { it.isNotBlank() } ?: "https://i.ytimg.com/vi/${video.id}/hqdefault.jpg"
+    Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface) {
+        Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Open video") { onOpen(video.id) }.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+            Box(Modifier.size(128.dp, 72.dp).clip(RoundedCornerShape(8.dp))) {
                 VideoThumbnail(thumbnail, Modifier.fillMaxSize())
-            } else {
-                Box(
-                    Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Default.PlayArrow, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                video.durationSeconds?.takeIf { it > 0L }?.let {
+                    val total = it
+                    val label = if (total >= 3_600L) "%d:%02d:%02d".format(total / 3_600, (total % 3_600) / 60, total % 60) else "%d:%02d".format(total / 60, total % 60)
+                    Text(label, modifier = Modifier.align(Alignment.BottomEnd).padding(5.dp).clip(RoundedCornerShape(6.dp)).background(Color.Black.copy(alpha = 0.8f)).padding(horizontal = 6.dp, vertical = 2.dp), color = Color.White, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
                 }
             }
-            video.durationSeconds?.takeIf { it > 0L }?.let {
-                val total = it
-                val label = if (total >= 3_600L) "%d:%02d:%02d".format(total / 3_600, (total % 3_600) / 60, total % 60)
-                else "%d:%02d".format(total / 60, total % 60)
-                Text(
-                    label,
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color.Black.copy(alpha = 0.8f))
-                        .padding(horizontal = 7.dp, vertical = 3.dp),
-                    color = Color.White,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-        }
-        Column(Modifier.weight(1f).padding(top = 1.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                title,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (!channelAvatarUrl.isNullOrBlank()) {
-                    AsyncImage(
-                        model = channelAvatarUrl,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(20.dp).clip(CircleShape)
-                    )
+            Column(Modifier.weight(1f).padding(top = 1.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (!channelAvatarUrl.isNullOrBlank()) AsyncImage(model = channelAvatarUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(20.dp).clip(CircleShape))
+                    Text(channelName?.takeIf { it.isNotBlank() } ?: if (video.channelId.isNullOrBlank()) "YouTube" else video.source.replace('_', ' ').lowercase().replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Text(
-                    channelName?.takeIf { it.isNotBlank() }
-                        ?: if (video.channelId.isNullOrBlank()) "YouTube" else video.source.replace('_', ' ').lowercase().replaceFirstChar { it.uppercase() },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                if (!metadataLine.isNullOrBlank()) Text(metadataLine, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (!metadataLine.isNullOrBlank()) {
-                Text(
-                    metadataLine,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            VideoMenuButton(video.id, title, thumbnail)
             trailingContent?.invoke()
         }
     }
-}
-
-/** Formats ISO timestamps from YouTube into a short readable date. */
-fun formatDisplayDate(raw: String?): String? {
-    val text = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-    if (!text.contains('T')) return text
-    val formatter = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault())
-    return runCatching {
-        val instant = if (text.endsWith("Z")) Instant.parse(text) else OffsetDateTime.parse(text).toInstant()
-        formatter.withZone(ZoneId.systemDefault()).format(instant)
-    }.recoverCatching {
-        LocalDate.parse(text.substringBefore('T')).format(formatter)
-    }.getOrDefault(text)
-}
-
-fun openOnYouTube(context: Context, videoId: String) {
-    try {
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=$videoId")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    } catch (_: ActivityNotFoundException) { }
 }
