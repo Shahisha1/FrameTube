@@ -61,6 +61,10 @@ android {
     }
 
     buildTypes {
+        getByName("debug") {
+            // Test builds install next to the released app instead of replacing it.
+            applicationIdSuffix = ".debug"
+        }
         getByName("release") {
             if (releaseSigningConfigured) {
                 signingConfig = signingConfigs.getByName("release")

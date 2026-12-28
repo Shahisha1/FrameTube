@@ -28,6 +28,13 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v6
 
+      # One signing key across runs, so a newer test build installs over the last one.
+      - name: Reuse the debug signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: debug-keystore-v1
+
       - name: Make the Gradle wrapper executable
         run: chmod +x gradlew
 
