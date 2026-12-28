@@ -16,15 +16,15 @@ fun filterRecommendations(
         .filter { it.videoId.isNotBlank() }
         .distinctBy { it.videoId }
         .filter { video ->
-        val title = video.title.orEmpty()
-        val shortForm = video.isShortFormContent || (video.durationSeconds != null && video.durationSeconds <= 60L)
-        val durationAllowed = !hideShorts || !shortForm
-        val titleAllowed = blockedTerms.none { term -> title.contains(term, ignoreCase = true) }
-        val channel = video.channelId.orEmpty()
-        val channelAllowed = channel.isBlank() || (channelCounts[channel] ?: 0) < perChannelLimit
-        if (durationAllowed && titleAllowed && channelAllowed && channel.isNotBlank()) {
-            channelCounts[channel] = (channelCounts[channel] ?: 0) + 1
-        }
-        durationAllowed && titleAllowed && channelAllowed
-    }.toList()
+            val title = video.title.orEmpty()
+            val shortForm = video.isShortFormContent || (video.durationSeconds != null && video.durationSeconds <= 60L)
+            val durationAllowed = !hideShorts || !shortForm
+            val titleAllowed = blockedTerms.none { term -> title.contains(term, ignoreCase = true) }
+            val channel = video.channelId.orEmpty()
+            val channelAllowed = channel.isBlank() || (channelCounts[channel] ?: 0) < perChannelLimit
+            if (durationAllowed && titleAllowed && channelAllowed && channel.isNotBlank()) {
+                channelCounts[channel] = (channelCounts[channel] ?: 0) + 1
+            }
+            durationAllowed && titleAllowed && channelAllowed
+        }.toList()
 }
