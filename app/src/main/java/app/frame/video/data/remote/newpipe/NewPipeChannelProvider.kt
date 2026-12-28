@@ -30,7 +30,9 @@ class NewPipeChannelProvider : ChannelProvider {
 
     private fun rememberNextPage(channelId: String, kind: String, handler: ListLinkHandler, page: Page?): String? {
         if (page == null) return null
-        if (pageCursors.size > 48) pageCursors.clear()
+        // Keep a bounded cursor cache without invalidating every active channel's page token.
+        // A full clear here made pagination fail once a user followed enough channels.
+        if (pageCursors.size >= 128) pageCursors.keys.firstOrNull()?.let(pageCursors::remove)
         return UUID.randomUUID().toString().also { token ->
             pageCursors[token] = TabCursor(channelId, kind, handler, page)
         }
