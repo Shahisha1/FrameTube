@@ -1,6 +1,22 @@
 package app.frame.video.ui.screens
 
+import android.content.res.Configuration
+import androidx.compose.ui.platform.LocalConfiguration
+import app.frame.video.ui.components.PlayerSeekBar
+import app.frame.video.ui.components.WatchLayout
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.ui.text.style.TextOverflow
 import android.content.Context
+import android.content.res.Configuration
+import androidx.compose.ui.platform.LocalConfiguration
+import app.frame.video.ui.components.PlayerSeekBar
+import app.frame.video.ui.components.WatchLayout
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.ui.text.style.TextOverflow
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
 import android.media.AudioManager
@@ -67,8 +83,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -309,12 +323,14 @@ fun PlayerScreen(
         }
     }
 
-    Column(
-        Modifier.fillMaxSize()
-            .then(if (isInPip || fullscreen) Modifier else Modifier.statusBarsPadding().navigationBarsPadding())
-            .then(if (isInPip || fullscreen) Modifier else Modifier.verticalScroll(rememberScrollState())),
-        verticalArrangement = Arrangement.spacedBy(0.dp)
-    ) {
+    val portrait = LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
+    val immersive = isInPip || fullscreen
+    WatchLayout(
+        // In landscape a pinned 16:9 player would leave no room for the details.
+        stickyPlayer = portrait && !immersive,
+        showDetails = !immersive,
+        modifier = if (immersive) Modifier else Modifier.statusBarsPadding().navigationBarsPadding(),
+        player = {
         when (val s = state) {
             PlayerUiState.Loading -> Card(
                 modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
@@ -329,7 +345,7 @@ fun PlayerScreen(
                 }
             }
             is PlayerUiState.Ready -> ExoSurface(
-                videoId, s.source, vm, session, preferences, onBack,
+                videoId, videoTitle, s.source, vm, session, preferences, onBack,
                 isInPip = isInPip,
                 fullscreen = fullscreen,
                 onFullscreenChanged = { fullscreen = it },
@@ -349,7 +365,9 @@ fun PlayerScreen(
             }
         }
 
-        if (!isInPip && !fullscreen) Column(
+        },
+        details = {
+        Column(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -644,7 +662,8 @@ fun PlayerScreen(
                 }
             }
         }
-    }
+        }
+    )
 
     if (showPlaylistPicker) {
         AddToPlaylistDialog(
@@ -738,6 +757,7 @@ fun PlayerScreen(
 @Composable
 private fun ExoSurface(
     videoId: String,
+    title: String,
     source: PlaybackResolution.Ready,
     vm: PlayerViewModel,
     session: PlaybackSession,
@@ -774,6 +794,8 @@ private fun ExoSurface(
     var isPlaying by remember(player) { mutableStateOf(player.isPlaying) }
     var positionMs by remember(player) { mutableStateOf(player.currentPosition) }
     var durationMs by remember(player) { mutableStateOf(0L) }
+    var bufferedMs by remember(player) { mutableStateOf(0L) }
+    var speedMenu by remember { mutableStateOf(false) }
     var scrubbing by remember(player) { mutableStateOf(false) }
     var controlsVisible by remember(player, videoId) { mutableStateOf(true) }
     var controlsLocked by remember(videoId) { mutableStateOf(false) }
@@ -876,11 +898,12 @@ private fun ExoSurface(
             durationMs = player.duration.takeIf { it > 0L } ?: 0L
             if (!scrubbing) positionMs = player.currentPosition.coerceAtLeast(0L)
             isPlaying = player.isPlaying
+            bufferedMs = player.bufferedPosition
             delay(500)
         }
     }
-    LaunchedEffect(controlsVisible, isPlaying, controlsLocked, controlsInteraction) {
-        if (controlsVisible && isPlaying && !controlsLocked) {
+    LaunchedEffect(controlsVisible, isPlaying, controlsLocked, controlsInteraction, speedMenu) {
+        if (controlsVisible && isPlaying && !controlsLocked && !speedMenu) {
             delay(2_600)
             controlsVisible = false
         }
@@ -1114,13 +1137,19 @@ private fun ExoSurface(
             IconButton(
                 onClick = onBack,
                 modifier = Modifier.align(Alignment.TopStart).padding(8.dp)
-                    .background(Color.Black.copy(alpha = 0.42f), CircleShape)
             ) {
                 Icon(Icons.Default.ArrowBack, contentDescription = "Back to videos", tint = Color.White)
             }
+            if (fullscreen) Text(
+                title,
+                modifier = Modifier.align(Alignment.TopStart).padding(start = 64.dp, top = 20.dp, end = 216.dp),
+                color = Color.White,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
             Row(
-                Modifier.align(Alignment.TopEnd).padding(8.dp)
-                    .background(Color.Black.copy(alpha = 0.42f), CircleShape),
+                Modifier.align(Alignment.TopEnd).padding(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = { showTrackSettings = true }) {
@@ -1175,17 +1204,12 @@ private fun ExoSurface(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 12.dp, vertical = 7.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                Slider(
-                    value = positionMs.coerceIn(0L, durationMs.coerceAtLeast(1L)).toFloat(),
-                    onValueChange = { scrubbing = true; positionMs = it.toLong(); revealControls() },
-                    onValueChangeFinished = { player.seekTo(positionMs); scrubbing = false },
-                    valueRange = 0f..durationMs.coerceAtLeast(1L).toFloat(),
-                    enabled = durationMs > 0L,
-                    colors = SliderDefaults.colors(
-                        thumbColor = Color(0xFFFF0033),
-                        activeTrackColor = Color(0xFFFF0033),
-                        inactiveTrackColor = Color.White.copy(alpha = 0.48f)
-                    )
+                PlayerSeekBar(
+                    positionMs = positionMs,
+                    bufferedMs = bufferedMs,
+                    durationMs = durationMs,
+                    onScrub = { scrubbing = true; positionMs = it; revealControls() },
+                    onScrubEnd = { player.seekTo(positionMs); scrubbing = false }
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -1194,14 +1218,24 @@ private fun ExoSurface(
                         style = MaterialTheme.typography.labelMedium
                     )
                     Spacer(Modifier.weight(1f))
-                    TextButton(
-                        onClick = {
-                            val next = PlaybackSpeed.next(savedSpeed)
-                            scope.launch { preferences.setPlaybackSpeed(next) }
-                            revealControls()
+                    Box {
+                        TextButton(onClick = { speedMenu = true; revealControls() }) {
+                            Text(PlaybackSpeed.label(savedSpeed), color = Color.White)
                         }
-                    ) {
-                        Text(PlaybackSpeed.label(savedSpeed), color = Color.White)
+                        DropdownMenu(expanded = speedMenu, onDismissRequest = { speedMenu = false }) {
+                            PlaybackSpeed.OPTIONS.forEach { speed ->
+                                DropdownMenuItem(
+                                    text = { Text(PlaybackSpeed.label(speed)) },
+                                    trailingIcon = if (speed == savedSpeed) {
+                                        { Icon(Icons.Default.Check, contentDescription = "Selected") }
+                                    } else null,
+                                    onClick = {
+                                        speedMenu = false
+                                        scope.launch { preferences.setPlaybackSpeed(speed) }
+                                    }
+                                )
+                            }
+                        }
                     }
                     IconButton(onClick = { setFullscreen(!fullscreen) }) {
                         Icon(

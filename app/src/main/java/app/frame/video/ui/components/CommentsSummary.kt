@@ -101,7 +101,10 @@ fun CommentsSheet(
     loadingMore: Boolean,
     hasMore: Boolean,
     onLoadMore: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    loading: Boolean = false,
+    message: String? = null,
+    onRetry: (() -> Unit)? = null
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -114,6 +117,12 @@ fun CommentsSheet(
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(bottom = 8.dp)
             )
+            if (loading) {
+                CircularProgressIndicator(Modifier.padding(24.dp).align(Alignment.CenterHorizontally))
+            } else if (comments.isEmpty() && message != null) {
+                Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 16.dp))
+                if (onRetry != null) OutlinedButton(onClick = onRetry, modifier = Modifier.padding(bottom = 24.dp)) { Text("Try again") }
+            }
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 520.dp)) {
                 items(comments) { comment ->
                     CommentRow(comment)

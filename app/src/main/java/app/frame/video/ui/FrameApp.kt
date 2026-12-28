@@ -547,7 +547,8 @@ fun FrameApp(
                             }
                         },
                         onOpenSearch = { openSearch() },
-                        onOpenChannel = { channelId -> nav.navigate(Routes.channel(channelId)) }
+                        onOpenChannel = { channelId -> nav.navigate(Routes.channel(channelId)) },
+                        commentProvider = container.commentProvider
                     )
                 }
                 composable(Routes.SUBSCRIPTIONS) { SubscriptionsScreen(library, discovery, onSearch = { openSearch() }, onOpenChannel = { nav.navigate(Routes.channel(it)) }, onOpenVideo = openVideo) }
