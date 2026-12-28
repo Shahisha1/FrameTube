@@ -28,7 +28,7 @@ Chapters are parsed locally from timestamp lines in the video description. Tappi
 - The video player supports play/pause, ±10 second seek, a scrubbable progress bar (when duration is known) and a saved playback speed that persists across sessions.
 - Dragging horizontally on the video scrubs a seek preview and seeks on release. Dragging vertically on the left half adjusts window brightness; dragging on the right half adjusts media volume.
 - Picture-in-picture is available while a video is playing on supported devices.
-- Playback is exposed through a Media3 media session service so audio/video can continue outside the watch screen with system media controls. On Android 13 and newer, notification permission is requested once when the app starts; playback still works if it is denied, but media notifications may not appear.
+- Playback is exposed through a Media3 media session service so audio/video can continue outside the watch screen with system media controls. Current title, creator and artwork metadata are refreshed without restarting playback. On Android 13 and newer, notification permission is requested once when the app starts; playback still works if it is denied, but media notifications may not appear.
 - If a stream expires, FrameTube refreshes the stream URL at most twice per video while keeping the playback position, then shows the normal retry error.
 - When playing outside the watch or Shorts screen, a compact mini-player appears above the bottom navigation with the current title, channel name, progress, play/pause, next and close controls. Closing it stops playback and clears the queue.
 
