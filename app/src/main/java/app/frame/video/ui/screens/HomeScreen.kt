@@ -176,8 +176,11 @@ fun HomeScreen(
     }
 
     PullToRefreshBox(
-        isRefreshing = feed.loading || feed.discoveryLoading || feed.shortsLoading,
-        onRefresh = discovery::refresh,
+        isRefreshing = feed.loading || feed.discoveryLoading || feed.shortsLoading ||
+            feed.topicLoading == selectedTopic,
+        onRefresh = {
+            if (selectedTopic == "All") discovery.refresh() else discovery.refreshTopic(selectedTopic)
+        },
         modifier = Modifier.fillMaxSize()
     ) {
         LazyColumn(
@@ -235,7 +238,7 @@ fun HomeScreen(
                             ) {
                                 OutlinedButton(
                                     onClick = {
-                                        if (selectedTopic == "All") discovery.refresh() else discovery.loadTopic(selectedTopic)
+                                        if (selectedTopic == "All") discovery.refresh() else discovery.refreshTopic(selectedTopic)
                                     },
                                     shape = CircleShape
                                 ) { Text("Try again") }

@@ -426,15 +426,29 @@ class DiscoveryViewModel(
 
     fun refresh() {
         viewModelScope.launch {
-            // Cancel in-flight work, then reload once. The observers remain the
-            // single source of truth for subsequent database changes.
+            // Invalidate every in-flight request before starting a fresh feed.
+            // This prevents older topic or Shorts responses from overwriting it.
             feedLoadJob?.cancel()
             discoveryLoadJob?.cancel()
             discoveryMoreJob?.cancel()
             shortsLoadJob?.cancel()
+            shortsMoreJob?.cancel()
+            topicLoadJob?.cancel()
             topicMoreJob?.cancel()
+            discoveryGeneration += 1
+            topicRequestGeneration += 1
+            _state.value = _state.value.copy(
+                topicLoading = null,
+                topicLoadingMore = null,
+                shortsLoadingMore = false
+            )
             feedLoadJob = launch { loadFeed(repo.observeSubscribedChannels().first()) }
-            discoveryLoadJob = launch { loadDiscovery(repo.observeRecentHistory(12).first(), repo.observeSearchHistory(12).first().map { it.query }) }
+            discoveryLoadJob = launch {
+                loadDiscovery(
+                    repo.observeRecentHistory(12).first(),
+                    repo.observeSearchHistory(12).first().map { it.query }
+                )
+            }
         }
     }
 
@@ -530,10 +544,10 @@ class DiscoveryViewModel(
         return DiscoveryBatch(blended, hasMoreDiscovery(), error)
     }
 
-    /** Loads a topic chip's real search results on demand. */
-    fun loadTopic(query: String) {
+    /** Loads a topic chip on demand. Force refresh keeps the old list if the request fails. */
+    fun loadTopic(query: String, forceRefresh: Boolean = false) {
         val term = query.trim()
-        if (term.isEmpty() || _state.value.topicLoading == term || term in _state.value.topicVideos) return
+        if (term.isEmpty() || (!forceRefresh && (_state.value.topicLoading == term || term in _state.value.topicVideos))) return
         val generation = ++topicRequestGeneration
         topicLoadJob?.cancel()
         topicMoreJob?.cancel()
@@ -541,13 +555,17 @@ class DiscoveryViewModel(
         topicLoadJob = viewModelScope.launch {
             try {
                 val response = withTimeoutOrNull(12_000) { videoProvider.searchVideos(term) }
-                val items = response?.items.orEmpty()
+                val items = response?.items.orEmpty().distinctBy { it.videoId }
                 if (topicRequestGeneration == generation) {
+                    val existing = _state.value.topicVideos[term].orEmpty()
                     val tokens = _state.value.topicNextTokens.toMutableMap()
-                    response?.nextPageToken?.let { tokens[term] = it } ?: tokens.remove(term)
+                    if (response != null) {
+                        response.nextPageToken?.let { tokens[term] = it } ?: tokens.remove(term)
+                    }
+                    val visibleItems = if (items.isNotEmpty() || existing.isEmpty()) items else existing
                     _state.value = _state.value.copy(
                         topicLoading = null,
-                        topicVideos = _state.value.topicVideos + (term to items),
+                        topicVideos = _state.value.topicVideos + (term to visibleItems),
                         topicNextTokens = tokens,
                         topicError = if (items.isEmpty()) response?.errorMessage ?: "No videos were returned for this topic." else null
                     )
@@ -564,6 +582,8 @@ class DiscoveryViewModel(
             }
         }
     }
+
+    fun refreshTopic(query: String) = loadTopic(query, forceRefresh = true)
 
     /** Appends the next page for the selected topic chip. */
     fun loadMoreTopic(query: String) {
