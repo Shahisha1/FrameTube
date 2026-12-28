@@ -39,6 +39,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -106,7 +107,7 @@ fun HomeScreen(
         if (scrollToTopSignal > 0) listState.animateScrollToItem(0)
     }
     val feed by discovery.state.collectAsStateWithLifecycle()
-    var selectedTopic by remember { mutableStateOf("All") }
+    var selectedTopic by rememberSaveable { mutableStateOf("All") }
     val categories = remember(feed.topicQueries) {
         listOf(
             "All" to "All",
@@ -160,24 +161,29 @@ fun HomeScreen(
     }
     LaunchedEffect(
         nearFeedEnd, selectedTopic, activeVideos.size,
-        feed.discoveryLoading, feed.discoveryLoadingMore, feed.discoveryHasMore,
-        feed.topicLoading, feed.topicLoadingMore, feed.topicNextTokens[selectedTopic]
+        feed.discoveryLoading, feed.discoveryLoadingMore, feed.discoveryHasMore, feed.discoveryMoreError,
+        feed.topicLoading, feed.topicLoadingMore, feed.topicNextTokens[selectedTopic], feed.topicMoreErrors[selectedTopic]
     ) {
         if (!nearFeedEnd || activeVideos.isEmpty()) return@LaunchedEffect
         if (selectedTopic == "All") {
-            if (!feed.discoveryLoading && !feed.discoveryLoadingMore && feed.discoveryHasMore) {
+            if (!feed.discoveryLoading && !feed.discoveryLoadingMore && feed.discoveryHasMore &&
+                feed.discoveryMoreError == null
+            ) {
                 discovery.loadMoreDiscovery()
             }
         } else if (feed.topicLoading != selectedTopic && feed.topicLoadingMore != selectedTopic &&
-            feed.topicNextTokens.containsKey(selectedTopic)
+            feed.topicNextTokens.containsKey(selectedTopic) && feed.topicMoreErrors[selectedTopic] == null
         ) {
             discovery.loadMoreTopic(selectedTopic)
         }
     }
 
     PullToRefreshBox(
-        isRefreshing = feed.loading || feed.discoveryLoading || feed.shortsLoading,
-        onRefresh = discovery::refresh,
+        isRefreshing = feed.loading || feed.discoveryLoading || feed.shortsLoading ||
+            feed.topicLoading == selectedTopic,
+        onRefresh = {
+            if (selectedTopic == "All") discovery.refresh() else discovery.refreshTopic(selectedTopic)
+        },
         modifier = Modifier.fillMaxSize()
     ) {
         LazyColumn(
@@ -235,7 +241,7 @@ fun HomeScreen(
                             ) {
                                 OutlinedButton(
                                     onClick = {
-                                        if (selectedTopic == "All") discovery.refresh() else discovery.loadTopic(selectedTopic)
+                                        if (selectedTopic == "All") discovery.refresh() else discovery.refreshTopic(selectedTopic)
                                     },
                                     shape = CircleShape
                                 ) { Text("Try again") }
@@ -302,12 +308,43 @@ fun HomeScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            OutlinedButton(onClick = discovery::loadMoreDiscovery, shape = CircleShape) { Text("Try again") }
+                            OutlinedButton(
+                                onClick = {
+                                    if (feed.discoveryHasMore) discovery.loadMoreDiscovery() else discovery.refresh()
+                                },
+                                shape = CircleShape
+                            ) { Text(if (feed.discoveryHasMore) "Try again" else "Refresh") }
                         }
                     }
                 }
             } else if (feed.topicLoadingMore == selectedTopic) {
                 item(key = "topic-loading-more") { HomeLoadingSkeleton(count = 1) }
+            } else if (feed.topicMoreErrors[selectedTopic] != null) {
+                item(key = "topic-load-more-error") {
+                    Column(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            feed.topicMoreErrors[selectedTopic].orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                if (feed.topicNextTokens.containsKey(selectedTopic)) {
+                                    discovery.loadMoreTopic(selectedTopic)
+                                } else {
+                                    discovery.refreshTopic(selectedTopic)
+                                }
+                            },
+                            shape = CircleShape
+                        ) {
+                            Text(if (feed.topicNextTokens.containsKey(selectedTopic)) "Try again" else "Refresh")
+                        }
+                    }
+                }
             }
         }
     }

@@ -28,4 +28,19 @@ class FeedQualityFilterTest {
         val markedShort = video("bbbbbbbbbbb", "Vertical upload", "channel2", null, shorts = true)
         assertEquals(listOf(unknown), filterRecommendations(listOf(unknown, markedShort), true, "", 3))
     }
+    @Test
+    fun removesDuplicateAndBlankVideoIdsBeforeApplyingChannelLimits() {
+        val first = video("aaaaaaaaaaa", "First copy", "channel", 300)
+        val duplicate = video("aaaaaaaaaaa", "Duplicate copy", "channel", 300)
+        val blankId = video("", "Invalid item", "other", 300)
+
+        val result = filterRecommendations(
+            listOf(first, duplicate, blankId, video("bbbbbbbbbbb", "Second", "channel", 300)),
+            hideShorts = false,
+            mutedKeywords = "",
+            maxPerChannel = 3
+        )
+
+        assertEquals(listOf("aaaaaaaaaaa", "bbbbbbbbbbb"), result.map { it.videoId })
+    }
 }

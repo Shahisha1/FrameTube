@@ -197,9 +197,22 @@ fun FrameApp(
             isAppearanceLightNavigationBars = !darkBars
         }
     }
-    val openVideo = { id: String -> nav.navigate(Routes.player(id)) }
-    val openImport = { nav.navigate(Routes.IMPORT) }
-    val openSearch = { nav.navigate(Routes.SEARCH) }
+    val openVideo: (String) -> Unit = { id ->
+        nav.navigate(Routes.player(id)) { launchSingleTop = true }
+    }
+    val openImport = {
+        nav.navigate(Routes.IMPORT) { launchSingleTop = true }
+    }
+    val openSearch = {
+        if (isSearchDestination) {
+            searchFocusRequest += 1
+        } else {
+            nav.navigate(Routes.SEARCH) {
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+    }
     val miniEntry = sessionState.queue.current?.takeIf { it.videoId == sessionState.currentVideoId }
     val showMiniPlayer = !isInPip && !isWatchDestination && !isShortsDestination && miniEntry != null
 
@@ -409,7 +422,7 @@ fun FrameApp(
                                                             nav.navigate(Routes.HOME) {
                                                                 popUpTo(nav.graph.findStartDestination().id) { saveState = true }
                                                                 launchSingleTop = true
-                                                                restoreState = false
+                                                                restoreState = true
                                                             }
                                                         }
                                                         homeScrollRequest += 1
@@ -524,6 +537,7 @@ fun FrameApp(
                             nav.navigate(Routes.HOME) {
                                 popUpTo(nav.graph.findStartDestination().id) { inclusive = false }
                                 launchSingleTop = true
+                                restoreState = true
                             }
                         },
                         onOpenSearch = { openSearch() }

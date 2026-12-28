@@ -342,7 +342,8 @@ data class SubscriptionFeedUiState(
     val topicNextTokens: Map<String, String> = emptyMap(),
     val topicLoading: String? = null,
     val topicLoadingMore: String? = null,
-    val topicError: String? = null
+    val topicError: String? = null,
+    val topicMoreErrors: Map<String, String> = emptyMap()
 )
 
 class DiscoveryViewModel(
@@ -426,15 +427,30 @@ class DiscoveryViewModel(
 
     fun refresh() {
         viewModelScope.launch {
-            // Cancel in-flight work, then reload once. The observers remain the
-            // single source of truth for subsequent database changes.
+            // Invalidate every in-flight request before starting a fresh feed.
+            // This prevents older topic or Shorts responses from overwriting it.
             feedLoadJob?.cancel()
             discoveryLoadJob?.cancel()
             discoveryMoreJob?.cancel()
             shortsLoadJob?.cancel()
+            shortsMoreJob?.cancel()
+            topicLoadJob?.cancel()
             topicMoreJob?.cancel()
+            discoveryGeneration += 1
+            topicRequestGeneration += 1
+            _state.value = _state.value.copy(
+                topicLoading = null,
+                topicLoadingMore = null,
+                topicMoreErrors = emptyMap(),
+                shortsLoadingMore = false
+            )
             feedLoadJob = launch { loadFeed(repo.observeSubscribedChannels().first()) }
-            discoveryLoadJob = launch { loadDiscovery(repo.observeRecentHistory(12).first(), repo.observeSearchHistory(12).first().map { it.query }) }
+            discoveryLoadJob = launch {
+                loadDiscovery(
+                    repo.observeRecentHistory(12).first(),
+                    repo.observeSearchHistory(12).first().map { it.query }
+                )
+            }
         }
     }
 
@@ -465,15 +481,17 @@ class DiscoveryViewModel(
                     fresh = batch.items.filter { seen.add(it.videoId) }
                     more = batch.hasMore
                     lastError = batch.error
+                    if (fresh.isEmpty() && batch.error != null) break
                 }
                 if (generation == discoveryGeneration) {
                     val exhaustedWithoutResults = fresh.isEmpty()
                     _state.value = _state.value.copy(
                         discoveryLoadingMore = false,
                         discoveredVideos = _state.value.discoveredVideos + fresh,
-                        discoveryHasMore = if (exhaustedWithoutResults) false else more,
+                        // Keep failed sources retryable. The UI pauses auto-pagination while an error is shown.
+                        discoveryHasMore = more,
                         discoveryMoreError = if (exhaustedWithoutResults) {
-                            lastError ?: "Could not load more videos right now."
+                            lastError ?: "No new videos were returned. Try again."
                         } else null
                     )
                 }
@@ -518,7 +536,9 @@ class DiscoveryViewModel(
         results.forEach { (source, nextToken, response) ->
             source.fetched = true
             if (response == null) {
-                discoverySources.remove(source)
+                // Keep a failed first-page query queued, or retain its current page token.
+                source.fetched = source.nextPageToken != null
+                error = error ?: "Could not reach a discovery source. Try again."
             } else {
                 response.errorMessage?.let { error = it }
                 source.nextPageToken = nextToken
@@ -530,24 +550,33 @@ class DiscoveryViewModel(
         return DiscoveryBatch(blended, hasMoreDiscovery(), error)
     }
 
-    /** Loads a topic chip's real search results on demand. */
-    fun loadTopic(query: String) {
+    /** Loads a topic chip on demand. Force refresh keeps the old list if the request fails. */
+    fun loadTopic(query: String, forceRefresh: Boolean = false) {
         val term = query.trim()
-        if (term.isEmpty() || _state.value.topicLoading == term || term in _state.value.topicVideos) return
+        if (term.isEmpty() || (!forceRefresh && (_state.value.topicLoading == term || term in _state.value.topicVideos))) return
         val generation = ++topicRequestGeneration
         topicLoadJob?.cancel()
         topicMoreJob?.cancel()
-        _state.value = _state.value.copy(topicLoading = term, topicLoadingMore = null, topicError = null)
+        _state.value = _state.value.copy(
+            topicLoading = term,
+            topicLoadingMore = null,
+            topicError = null,
+            topicMoreErrors = _state.value.topicMoreErrors - term
+        )
         topicLoadJob = viewModelScope.launch {
             try {
                 val response = withTimeoutOrNull(12_000) { videoProvider.searchVideos(term) }
-                val items = response?.items.orEmpty()
+                val items = response?.items.orEmpty().distinctBy { it.videoId }
                 if (topicRequestGeneration == generation) {
+                    val existing = _state.value.topicVideos[term].orEmpty()
                     val tokens = _state.value.topicNextTokens.toMutableMap()
-                    response?.nextPageToken?.let { tokens[term] = it } ?: tokens.remove(term)
+                    if (response != null) {
+                        response.nextPageToken?.let { tokens[term] = it } ?: tokens.remove(term)
+                    }
+                    val visibleItems = if (items.isNotEmpty() || existing.isEmpty()) items else existing
                     _state.value = _state.value.copy(
                         topicLoading = null,
-                        topicVideos = _state.value.topicVideos + (term to items),
+                        topicVideos = _state.value.topicVideos + (term to visibleItems),
                         topicNextTokens = tokens,
                         topicError = if (items.isEmpty()) response?.errorMessage ?: "No videos were returned for this topic." else null
                     )
@@ -565,43 +594,66 @@ class DiscoveryViewModel(
         }
     }
 
-    /** Appends the next page for the selected topic chip. */
+    fun refreshTopic(query: String) = loadTopic(query, forceRefresh = true)
+
+    /** Appends a topic page. Failed pages keep their token so the user can retry. */
     fun loadMoreTopic(query: String) {
         val term = query.trim()
         val token = _state.value.topicNextTokens[term] ?: return
         if (term.isEmpty() || _state.value.topicLoading == term || _state.value.topicLoadingMore == term) return
         if (term !in _state.value.topicVideos) return
+        val generation = topicRequestGeneration
         topicMoreJob?.cancel()
-        _state.value = _state.value.copy(topicLoadingMore = term)
+        _state.value = _state.value.copy(
+            topicLoadingMore = term,
+            topicMoreErrors = _state.value.topicMoreErrors - term
+        )
         topicMoreJob = viewModelScope.launch {
             try {
                 val response = withTimeoutOrNull(12_000) {
                     videoProvider.searchVideos(term, pageToken = token)
                 }
+                if (generation != topicRequestGeneration) return@launch
                 if (response == null) {
-                    val tokens = _state.value.topicNextTokens.toMutableMap()
-                    tokens.remove(term)
-                    _state.value = _state.value.copy(topicLoadingMore = null, topicNextTokens = tokens)
+                    _state.value = _state.value.copy(
+                        topicLoadingMore = null,
+                        topicMoreErrors = _state.value.topicMoreErrors +
+                            (term to "This topic timed out. Check your connection and try again.")
+                    )
                     return@launch
                 }
                 val existing = _state.value.topicVideos[term].orEmpty()
                 val seen = existing.mapTo(HashSet()) { it.videoId }
-                val fresh = response.items.filter { seen.add(it.videoId) }
+                val fresh = response.items.filter { it.videoId.isNotBlank() && seen.add(it.videoId) }
                 val tokens = _state.value.topicNextTokens.toMutableMap()
-                response.nextPageToken?.let { tokens[term] = it } ?: tokens.remove(term)
+                if (response.nextPageToken != null && response.nextPageToken != token) {
+                    tokens[term] = response.nextPageToken
+                } else {
+                    tokens.remove(term)
+                }
+                val errors = if (response.errorMessage != null) {
+                    _state.value.topicMoreErrors + (term to response.errorMessage)
+                } else {
+                    _state.value.topicMoreErrors - term
+                }
                 _state.value = _state.value.copy(
                     topicLoadingMore = null,
                     topicVideos = if (fresh.isEmpty()) _state.value.topicVideos
                         else _state.value.topicVideos + (term to (existing + fresh)),
                     topicNextTokens = tokens,
+                    topicMoreErrors = errors,
                     topicError = if (response.errorMessage != null && existing.isEmpty()) response.errorMessage else _state.value.topicError
                 )
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                val tokens = _state.value.topicNextTokens.toMutableMap()
-                tokens.remove(term)
-                _state.value = _state.value.copy(topicLoadingMore = null, topicNextTokens = tokens)
+                if (generation == topicRequestGeneration) {
+                    _state.value = _state.value.copy(
+                        topicLoadingMore = null,
+                        topicMoreErrors = _state.value.topicMoreErrors +
+                            (term to "Could not load more videos. Try again.")
+                    )
+                }
             }
         }
     }
@@ -925,6 +977,8 @@ class PlayerViewModel(
     val state: StateFlow<PlayerUiState> = _state
     var positionMs: Long = 0
     private var historyEntryId: Long? = null
+    private var loadJob: Job? = null
+    private var loadGeneration = 0
     private val _communityTitle = MutableStateFlow<String?>(null)
     val communityTitle: StateFlow<String?> = _communityTitle
     private val _votes = MutableStateFlow<CommunityVotes?>(null)
@@ -935,15 +989,37 @@ class PlayerViewModel(
     init { load() }
 
     fun load() {
+        val generation = ++loadGeneration
+        loadJob?.cancel()
         _state.value = PlayerUiState.Loading
-        viewModelScope.launch {
-            when (val result = providers.resolvePlayback(videoId)) {
-                is PlaybackResolution.Ready -> {
-                    if (positionMs == 0L) positionMs = PlaybackProgress.resumePositionMs(savedPositionSeconds())
-                    recordPlayOnce()
-                    _state.value = PlayerUiState.Ready(result)
+        loadJob = viewModelScope.launch {
+            try {
+                val result = withTimeoutOrNull(25_000L) { providers.resolvePlayback(videoId) }
+                    ?: PlaybackResolution.Failed(
+                        PlaybackState.NETWORK_ERROR,
+                        "Playback source lookup timed out. Check your connection and try again."
+                    )
+                if (generation != loadGeneration) return@launch
+                when (result) {
+                    is PlaybackResolution.Ready -> {
+                        if (positionMs == 0L) positionMs = PlaybackProgress.resumePositionMs(savedPositionSeconds())
+                        recordPlayOnce()
+                        if (generation == loadGeneration) _state.value = PlayerUiState.Ready(result)
+                    }
+                    is PlaybackResolution.Failed -> {
+                        _state.value = PlayerUiState.Failed(result.state, result.message)
+                    }
                 }
-                is PlaybackResolution.Failed -> _state.value = PlayerUiState.Failed(result.state, result.message)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (generation == loadGeneration) {
+                    _state.value = PlayerUiState.Failed(
+                        PlaybackState.NETWORK_ERROR,
+                        error.message?.takeIf { it.isNotBlank() }
+                            ?: "Could not load this video. Check your connection and try again."
+                    )
+                }
             }
         }
     }
