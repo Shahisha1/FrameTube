@@ -16,7 +16,6 @@ import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
-import java.security.MessageDigest
 
 data class AppUpdateState(
     val checking: Boolean = false,
@@ -139,24 +138,44 @@ object FrameUpdater {
     }
 
     private fun verifyPackage(context: Context, apk: File) {
+        val signingFlag = if (Build.VERSION.SDK_INT >= 28) {
+            PackageManager.GET_SIGNING_CERTIFICATES
+        } else {
+            @Suppress("DEPRECATION")
+            PackageManager.GET_SIGNATURES
+        }
         val installed = if (Build.VERSION.SDK_INT >= 33) {
             context.packageManager.getPackageInfo(
                 context.packageName,
-                PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong())
+                PackageManager.PackageInfoFlags.of(signingFlag.toLong())
             )
         } else {
             @Suppress("DEPRECATION")
-            context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+            context.packageManager.getPackageInfo(context.packageName, signingFlag)
         }
-        val candidate = context.packageManager.getPackageArchiveInfo(apk.absolutePath, PackageManager.GET_SIGNING_CERTIFICATES)
+        @Suppress("DEPRECATION")
+        val candidate = context.packageManager.getPackageArchiveInfo(apk.absolutePath, signingFlag)
             ?: error("Downloaded file is not a valid APK.")
         require(candidate.packageName == context.packageName) { "APK belongs to a different app." }
-        val installedSigners = installed.signingInfo?.apkContentsSigners?.map { it.toCharsString() }?.toSet().orEmpty()
-        val candidateSigners = candidate.signingInfo?.apkContentsSigners?.map { it.toCharsString() }?.toSet().orEmpty()
+
+        @Suppress("DEPRECATION")
+        val installedSigners = if (Build.VERSION.SDK_INT >= 28) {
+            installed.signingInfo?.apkContentsSigners?.map { it.toCharsString() }?.toSet().orEmpty()
+        } else {
+            installed.signatures?.map { it.toCharsString() }?.toSet().orEmpty()
+        }
+        @Suppress("DEPRECATION")
+        val candidateSigners = if (Build.VERSION.SDK_INT >= 28) {
+            candidate.signingInfo?.apkContentsSigners?.map { it.toCharsString() }?.toSet().orEmpty()
+        } else {
+            candidate.signatures?.map { it.toCharsString() }?.toSet().orEmpty()
+        }
         require(installedSigners.isNotEmpty() && installedSigners == candidateSigners) {
             "APK signing key does not match this installation. Update blocked."
         }
-        require(candidate.longVersionCode > installed.longVersionCode) { "Downloaded APK is not newer than the installed version." }
+        val installedVersion = if (Build.VERSION.SDK_INT >= 28) installed.longVersionCode else installed.versionCode.toLong()
+        val candidateVersion = if (Build.VERSION.SDK_INT >= 28) candidate.longVersionCode else candidate.versionCode.toLong()
+        require(candidateVersion > installedVersion) { "Downloaded APK is not newer than the installed version." }
     }
 
     private fun requestJson(url: String): JSONObject {
