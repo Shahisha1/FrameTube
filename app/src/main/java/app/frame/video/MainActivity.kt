@@ -18,6 +18,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import app.frame.video.ui.FrameApp
+import app.frame.video.update.FrameUpdater
 import app.frame.video.ui.theme.FrameTheme
 import kotlinx.coroutines.launch
 
@@ -65,6 +66,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         requestNotificationPermissionOnce()
         val container = (application as FrameApplication).container
+        lifecycleScope.launch { FrameUpdater.checkForUpdates() }
         setContent {
             val saved by container.preferences.darkMode.collectAsStateWithLifecycle(initialValue = null)
             val dynamicColor by container.preferences.dynamicColor.collectAsStateWithLifecycle(initialValue = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
