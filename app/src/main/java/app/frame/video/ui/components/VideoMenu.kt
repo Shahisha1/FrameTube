@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -180,6 +181,7 @@ private fun VideoActionRow(label: String, icon: ImageVector, onClick: () -> Unit
 }
 
 /** Three-dot button with the full video menu. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VideoMenuButton(
     videoId: String,
