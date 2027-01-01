@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.util.Log
+import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
@@ -292,6 +293,7 @@ class PlaybackSession(
     }
 
     fun resume() {
+        ensurePlaybackService()
         player.play()
         publish()
     }
@@ -358,8 +360,7 @@ class PlaybackSession(
     private fun advanceAfterCompletion() {
         val snapshot = queue.snapshot()
         if (snapshot.current != null &&
-            snapshot.mode != PlaybackQueueMode.SHORTS &&
-            _state.value.repeatMode == PlaybackRepeatMode.ONE
+            PlaybackCompletionPolicy.shouldRepeatCurrent(snapshot.mode, _state.value.repeatMode)
         ) {
             player.seekTo(0L)
             player.play()
@@ -373,8 +374,8 @@ class PlaybackSession(
         val next = queue.next()
         if (next != null) {
             requestQueueEntry(next)
-        } else if (_state.value.repeatMode == PlaybackRepeatMode.ALL &&
-            snapshot.mode in setOf(PlaybackQueueMode.USER, PlaybackQueueMode.AUTOPLAY) &&
+        } else if (
+            PlaybackCompletionPolicy.shouldRepeatQueue(snapshot.mode, _state.value.repeatMode) &&
             snapshot.entries.isNotEmpty()
         ) {
             val first = snapshot.entries.first()
@@ -510,7 +511,6 @@ class PlaybackSession(
             if (positionMs > 0L && kotlin.math.abs(player.currentPosition - positionMs) > 1_500L) {
                 player.seekTo(positionMs)
             }
-            player.play()
         } else {
             val item = MediaItem.Builder()
                 .setMediaId(entry.videoId)
@@ -520,9 +520,9 @@ class PlaybackSession(
                 .build()
             player.setMediaItem(item, positionMs.coerceAtLeast(0L))
             player.prepare()
-            player.play()
         }
         ensurePlaybackService()
+        player.play()
         _state.value = _state.value.copy(
             currentVideoId = entry.videoId,
             currentTitle = entry.title,
@@ -574,8 +574,8 @@ class PlaybackSession(
 
     private fun ensurePlaybackService() {
         try {
-            appContext.startService(Intent(appContext, PlaybackService::class.java))
-        } catch (_: IllegalStateException) {
+            ContextCompat.startForegroundService(appContext, Intent(appContext, PlaybackService::class.java))
+        } catch (_: Exception) {
             // Playback itself continues even if the platform blocks the service start.
         }
     }

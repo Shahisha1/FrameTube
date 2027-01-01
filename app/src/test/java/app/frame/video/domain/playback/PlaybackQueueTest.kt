@@ -108,6 +108,22 @@ class PlaybackCompletionPolicyTest {
         assertFalse(PlaybackCompletionPolicy.shouldAdvance(PlaybackQueueMode.AUTOPLAY, false, PlaybackRepeatMode.OFF))
     }
 
+    @Test
+    fun repeatOneRepeatsRegularPlaybackButNeverRepeatsShorts() {
+        assertTrue(PlaybackCompletionPolicy.shouldRepeatCurrent(PlaybackQueueMode.SINGLE, PlaybackRepeatMode.ONE))
+        assertTrue(PlaybackCompletionPolicy.shouldRepeatCurrent(PlaybackQueueMode.USER, PlaybackRepeatMode.ONE))
+        assertFalse(PlaybackCompletionPolicy.shouldRepeatCurrent(PlaybackQueueMode.SHORTS, PlaybackRepeatMode.ONE))
+        assertTrue(PlaybackCompletionPolicy.shouldAdvance(PlaybackQueueMode.SHORTS, false, PlaybackRepeatMode.ONE))
+    }
+
+    @Test
+    fun repeatQueueWrapsOnlyUserAndAutoplayQueues() {
+        assertTrue(PlaybackCompletionPolicy.shouldRepeatQueue(PlaybackQueueMode.USER, PlaybackRepeatMode.ALL))
+        assertTrue(PlaybackCompletionPolicy.shouldRepeatQueue(PlaybackQueueMode.AUTOPLAY, PlaybackRepeatMode.ALL))
+        assertFalse(PlaybackCompletionPolicy.shouldRepeatQueue(PlaybackQueueMode.SHORTS, PlaybackRepeatMode.ALL))
+        assertFalse(PlaybackCompletionPolicy.shouldRepeatQueue(PlaybackQueueMode.SINGLE, PlaybackRepeatMode.ALL))
+    }
+
     @Test fun insertAfterCurrentKeepsCurrentAndMovesExistingItems() {
         val queue = PlaybackQueue()
         fun entry(id: String) = PlaybackQueueEntry(id, id)
