@@ -24,6 +24,7 @@ import app.frame.video.domain.playback.PlaybackRepeatMode
 import app.frame.video.domain.playback.PlaybackQueueSnapshot
 import app.frame.video.domain.playback.PlaybackCompletionPolicy
 import app.frame.video.domain.playback.PlaybackRecoveryPolicy
+import app.frame.video.domain.playback.SleepTimerDeadline
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -94,6 +95,8 @@ class PlaybackSession(
     private var autoplayEnabled = true
     private var audioOnlyRequested = false
     private var sleepTimerJob: Job? = null
+    private val sleepTimerPreferences = appContext.getSharedPreferences("playback_session", Context.MODE_PRIVATE)
+    private val sleepTimerDeadlineKey = "sleep_timer_deadline_at_ms"
 
     private val listener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -132,6 +135,7 @@ class PlaybackSession(
         )
         exoPlayer.setHandleAudioBecomingNoisy(true)
         player.addListener(listener)
+        restoreSleepTimer()
         scope.launch {
             // Only tick the position clock while audio/video is actually playing.
             playing.collect { isPlaying ->
@@ -248,25 +252,46 @@ class PlaybackSession(
 
     fun startSleepTimer(durationMs: Long) {
         val duration = durationMs.coerceIn(60_000L, 4 * 60 * 60 * 1_000L)
-        sleepTimerJob?.cancel()
-        _state.value = _state.value.copy(sleepTimerRemainingMs = duration)
-        sleepTimerJob = scope.launch {
-            var remaining = duration
-            while (remaining > 0L) {
-                delay(1_000L)
-                remaining = (remaining - 1_000L).coerceAtLeast(0L)
-                _state.value = _state.value.copy(sleepTimerRemainingMs = remaining)
-            }
-            player.pause()
-            publish()
-            sleepTimerJob = null
-        }
+        val deadline = System.currentTimeMillis() + duration
+        sleepTimerPreferences.edit().putLong(sleepTimerDeadlineKey, deadline).apply()
+        scheduleSleepTimer(deadline)
     }
 
     fun cancelSleepTimer() {
         sleepTimerJob?.cancel()
         sleepTimerJob = null
+        sleepTimerDeadlineAtMs = 0L
+        sleepTimerPreferences.edit().remove(sleepTimerDeadlineKey).apply()
         _state.value = _state.value.copy(sleepTimerRemainingMs = 0L)
+    }
+
+    private var sleepTimerDeadlineAtMs = 0L
+
+    private fun restoreSleepTimer() {
+        val deadline = sleepTimerPreferences.getLong(sleepTimerDeadlineKey, 0L)
+        if (SleepTimerDeadline.remainingMs(deadline, System.currentTimeMillis()) > 0L) {
+            scheduleSleepTimer(deadline)
+        } else {
+            sleepTimerPreferences.edit().remove(sleepTimerDeadlineKey).apply()
+        }
+    }
+
+    private fun scheduleSleepTimer(deadlineAtMs: Long) {
+        sleepTimerJob?.cancel()
+        sleepTimerDeadlineAtMs = deadlineAtMs
+        sleepTimerJob = scope.launch {
+            while (true) {
+                val remaining = SleepTimerDeadline.remainingMs(deadlineAtMs, System.currentTimeMillis())
+                _state.value = _state.value.copy(sleepTimerRemainingMs = remaining)
+                if (remaining == 0L) break
+                delay(minOf(1_000L, remaining))
+            }
+            sleepTimerPreferences.edit().remove(sleepTimerDeadlineKey).apply()
+            sleepTimerDeadlineAtMs = 0L
+            player.pause()
+            publish()
+            sleepTimerJob = null
+        }
     }
 
     fun retryCurrent() {
@@ -352,6 +377,7 @@ class PlaybackSession(
     fun release() {
         invalidatePendingResolution()
         sleepTimerJob?.cancel()
+        // Keep the persisted deadline so a recreated session can resume the countdown.
         player.removeListener(listener)
         scope.cancel()
         exoPlayer.release()

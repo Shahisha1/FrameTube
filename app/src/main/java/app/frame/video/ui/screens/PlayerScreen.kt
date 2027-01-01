@@ -645,6 +645,15 @@ fun PlayerScreen(
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.size(width = 76.dp, height = 44.dp).clip(RoundedCornerShape(12.dp))
                                 )
+                            } else {
+                                Box(
+                                    modifier = Modifier.size(width = 76.dp, height = 44.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("▶", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
                             Column(Modifier.weight(1f)) {
                                 Text(

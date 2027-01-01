@@ -133,3 +133,21 @@ class PlaybackCompletionPolicyTest {
         assertEquals("b", result.current?.videoId)
     }
 }
+
+
+class SleepTimerDeadlineTest {
+    @Test
+    fun returnsRemainingTimeForAnActiveDeadline() {
+        assertEquals(5_000L, SleepTimerDeadline.remainingMs(15_000L, 10_000L))
+    }
+
+    @Test
+    fun expiredDeadlineHasNoRemainingTime() {
+        assertEquals(0L, SleepTimerDeadline.remainingMs(9_000L, 10_000L))
+    }
+
+    @Test
+    fun zeroDeadlineIsInactive() {
+        assertEquals(0L, SleepTimerDeadline.remainingMs(0L, 10_000L))
+    }
+}
