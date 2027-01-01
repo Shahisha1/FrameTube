@@ -34,6 +34,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import app.frame.video.BuildConfig
+import app.frame.video.update.FrameUpdater
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -112,6 +117,8 @@ fun SettingsScreen(
         else onSetSubscriptionNotificationsEnabled(true)
     }
     var searchQuery by remember { mutableStateOf("") }
+    val updateState by FrameUpdater.state.collectAsState()
+    val updateScope = rememberCoroutineScope()
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 16.dp),
@@ -339,6 +346,47 @@ fun SettingsScreen(
                 "Delete library data", "Subscriptions, playlists, history and import reports.",
                 "Delete", MaterialTheme.colorScheme.error
             ) { showDelete = true }
+        }
+
+        SettingsSection("About & updates", searchQuery) {
+            Text("FrameTube", style = MaterialTheme.typography.titleLarge)
+            Text("Installed version · ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodyMedium)
+            Text(
+                updateState.error ?: updateState.message ?: "Check GitHub for the latest stable release.",
+                style = MaterialTheme.typography.bodySmall,
+                color = if (updateState.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (updateState.updateAvailable) {
+                Text("Version ${updateState.latestVersion} is ready.", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+            }
+            if (updateState.downloading) {
+                androidx.compose.material3.LinearProgressIndicator(
+                    progress = { updateState.progress / 100f },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text("Downloading update · ${updateState.progress}%", style = MaterialTheme.typography.bodySmall)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(
+                    onClick = { updateScope.launch { FrameUpdater.checkForUpdates(force = true) } },
+                    enabled = !updateState.checking && !updateState.downloading,
+                    modifier = Modifier.weight(1f),
+                    shape = CircleShape
+                ) { Text(if (updateState.checking) "Checking…" else "Check for updates") }
+                if (updateState.updateAvailable) {
+                    Button(
+                        onClick = { updateScope.launch { runCatching { FrameUpdater.downloadAndInstall(context) } } },
+                        enabled = !updateState.downloading,
+                        modifier = Modifier.weight(1f),
+                        shape = CircleShape
+                    ) { Text(if (updateState.downloading) "Downloading…" else "Download & install") }
+                }
+            }
+            Text(
+                "Updates come from GitHub Releases. FrameTube checks the APK package and signing key before opening Android's installer. Android still asks you to confirm installation.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
         Text("FrameTube · Independent video client", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = androidx.compose.ui.Modifier.padding(start = 4.dp, top = 4.dp, bottom = 12.dp))
     }
