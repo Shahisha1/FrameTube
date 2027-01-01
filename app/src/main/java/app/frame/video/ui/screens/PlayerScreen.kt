@@ -511,19 +511,19 @@ fun PlayerScreen(
 
             Row(Modifier.fillMaxWidth().height(48.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 @Composable
-                fun RowScope.WatchAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit, selected: Boolean = false) {
+                fun RowScope.WatchAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, selected: Boolean = false, onClick: () -> Unit) {
                     Column(Modifier.weight(1f).fillMaxSize().clickable(role = Role.Button, onClickLabel = label, onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                         Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp), tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                         Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1, color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                WatchAction(if (liked) Icons.Default.ThumbUp else Icons.Default.ThumbUpOffAlt, "Like", {
+                WatchAction(if (liked) Icons.Default.ThumbUp else Icons.Default.ThumbUpOffAlt, "Like", selected = liked) {
                     scope.launch {
                         try { library.ensureVideo(videoId, videoTitle, metadata?.thumbnailUrl); library.setLiked(videoId, !liked) }
                         catch (cancelled: CancellationException) { throw cancelled }
                         catch (_: Exception) { }
                     }
-                }, selected = liked)
+                }
                 WatchAction(Icons.Default.PlaylistAdd, "Save") { showPlaylistPicker = true }
                 WatchAction(Icons.Default.Share, "Share") {
                     val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
