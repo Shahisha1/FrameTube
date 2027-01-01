@@ -1,5 +1,7 @@
 package app.frame.video.ui.screens
 
+import android.text.Html
+
 import android.view.LayoutInflater
 import app.frame.video.ui.components.shareVideo
 import app.frame.video.ui.components.CommentsSheet
@@ -65,6 +67,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -324,7 +327,7 @@ private fun ShortsActivePage(
     val subscribed by subscribedFlow.collectAsStateWithLifecycle(initialValue = false)
     val context = LocalContext.current
     var showPlaylistPicker by remember(video.videoId) { mutableStateOf(false) }
-    var description by remember(video.videoId) { mutableStateOf(video.description) }
+    var description by remember(video.videoId) { mutableStateOf(video.description?.let { Html.fromHtml(it, Html.FROM_HTML_MODE_LEGACY).toString().trim() }) }
     var descriptionExpanded by remember(video.videoId) { mutableStateOf(false) }
     LaunchedEffect(video.videoId, metadataProvider) {
         if (description.isNullOrBlank()) {
@@ -335,7 +338,7 @@ private fun ShortsActivePage(
             } catch (_: Exception) {
                 null
             }
-            description = metadata?.description?.takeIf { it.isNotBlank() } ?: description
+            description = metadata?.description?.takeIf { it.isNotBlank() }?.let { Html.fromHtml(it, Html.FROM_HTML_MODE_LEGACY).toString().trim() } ?: description
         }
     }
     var muted by remember(video.videoId) { mutableStateOf(false) }
@@ -399,6 +402,19 @@ private fun ShortsActivePage(
             }
         }
 
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    colorStops = arrayOf(
+                        0.0f to Color.Black.copy(alpha = 0.65f),
+                        0.12f to Color.Transparent,
+                        0.62f to Color.Transparent,
+                        1.0f to Color.Black.copy(alpha = 0.80f)
+                    )
+                )
+            )
+        )
+
         val paused = sessionState.currentVideoId == video.videoId && !sessionState.isPlaying &&
             !sessionState.isBuffering && sessionState.error == null && state is PlayerUiState.Ready
         if (paused) Icon(
@@ -457,7 +473,7 @@ private fun ShortsActivePage(
                         )
                     }
                     Text(
-                        video.channelName?.takeIf { it.isNotBlank() } ?: "Shorts",
+                        video.channelName?.takeIf { it.isNotBlank() } ?: "",
                         color = Color.White,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
@@ -669,9 +685,9 @@ private fun ShortsAction(
             icon,
             contentDescription = null,
             tint = Color.White,
-            modifier = Modifier.background(Color.Black.copy(alpha = 0.45f), CircleShape).padding(10.dp).size(24.dp)
+            modifier = Modifier.size(44.dp).background(Color.Black.copy(alpha = 0.48f), CircleShape).padding(11.dp)
         )
-        Text(label, color = Color.White, style = MaterialTheme.typography.labelSmall)
+        Text(label, color = Color.White, style = MaterialTheme.typography.labelMedium)
     }
 }
 
