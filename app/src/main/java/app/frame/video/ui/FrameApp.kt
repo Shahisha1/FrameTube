@@ -369,48 +369,90 @@ fun FrameApp(
                         }
                     }
                     if (showNavigation) {
-                        Box(Modifier.fillMaxWidth().height(72.dp).background(MaterialTheme.colorScheme.surface)) {
-                            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                                items.forEach { item ->
-                                    val selected = destination?.hierarchy?.any { it.route == item.route } == true
-                                    val isSearch = item.route == Routes.SEARCH
-                                    Column(
-                                        Modifier.weight(1f).fillMaxSize().clickable(role = Role.Tab, onClickLabel = item.label) {
-                                            when (item.route) {
-                                                Routes.HOME -> if (selected) homeScrollRequest += 1 else nav.navigate(Routes.HOME) {
-                                                    popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                                                    launchSingleTop = true; restoreState = true
-                                                }
-                                                Routes.SEARCH -> if (isSearchDestination) searchFocusRequest += 1 else openSearch()
-                                                else -> nav.navigate(item.route) {
-                                                    popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                                                    launchSingleTop = true; restoreState = true
+                        Box(
+                            Modifier.fillMaxWidth().height(104.dp).background(Color.Transparent)
+                                .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 8.dp)
+                        ) {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth().height(68.dp).align(Alignment.BottomCenter),
+                                shape = RoundedCornerShape(28.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                                shadowElevation = 8.dp,
+                                tonalElevation = 1.dp
+                            ) {
+                                Row(
+                                    Modifier.fillMaxSize().padding(horizontal = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    items.forEach { item ->
+                                        val selected = destination?.hierarchy?.any { it.route == item.route } == true
+                                        val isSearch = item.route == Routes.SEARCH
+                                        Column(
+                                            Modifier.weight(1f).fillMaxSize()
+                                                .clickable(
+                                                    role = if (isSearch) Role.Button else Role.Tab,
+                                                    onClickLabel = item.label
+                                                ) {
+                                                    when (item.route) {
+                                                        Routes.HOME -> if (selected) homeScrollRequest += 1 else nav.navigate(Routes.HOME) {
+                                                            popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                                                            launchSingleTop = true
+                                                            restoreState = true
+                                                        }
+                                                        Routes.SEARCH -> if (isSearchDestination) searchFocusRequest += 1 else openSearch()
+                                                        else -> nav.navigate(item.route) {
+                                                            popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                                                            launchSingleTop = true
+                                                            restoreState = true
+                                                        }
+                                                    }
+                                                },
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = if (isSearch) Arrangement.Bottom else Arrangement.Center
+                                        ) {
+                                            if (isSearch) {
+                                                androidx.compose.foundation.layout.Spacer(Modifier.height(32.dp))
+                                            } else {
+                                                Box(
+                                                    Modifier.size(38.dp).clip(CircleShape)
+                                                        .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Icon(
+                                                        item.icon,
+                                                        contentDescription = item.label,
+                                                        tint = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        modifier = Modifier.size(23.dp)
+                                                    )
                                                 }
                                             }
-                                        },
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = if (isSearch) Arrangement.Bottom else Arrangement.Center
-                                    ) {
-                                        if (isSearch) androidx.compose.foundation.layout.Spacer(Modifier.height(39.dp))
-                                        else Box(
-                                            Modifier.size(34.dp).clip(CircleShape).background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(item.icon, contentDescription = item.label, tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
+                                            Text(
+                                                item.label,
+                                                maxLines = 1,
+                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp),
+                                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
                                         }
-                                        Text(item.label, maxLines = 1, style = MaterialTheme.typography.labelSmall, color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                             }
                             Box(
-                                Modifier.align(Alignment.TopCenter).size(52.dp).shadow(7.dp, CircleShape).clip(CircleShape)
+                                Modifier.align(Alignment.TopCenter).size(56.dp)
+                                    .shadow(9.dp, CircleShape)
+                                    .clip(CircleShape)
                                     .background(MaterialTheme.colorScheme.primary)
                                     .clickable(role = Role.Button, onClickLabel = "Search videos") {
                                         if (isSearchDestination) searchFocusRequest += 1 else openSearch()
                                     },
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Default.Search, contentDescription = "Search videos", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(26.dp))
+                                Icon(
+                                    Icons.Default.Search,
+                                    contentDescription = "Search videos",
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(27.dp)
+                                )
                             }
                         }
                     }
