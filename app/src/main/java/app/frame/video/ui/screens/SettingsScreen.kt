@@ -111,12 +111,22 @@ fun SettingsScreen(
         ) notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         else onSetSubscriptionNotificationsEnabled(true)
     }
+    var searchQuery by remember { mutableStateOf("") }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(22.dp)
     ) {
-        SettingsSection("Appearance") {
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            shape = CircleShape,
+            placeholder = { Text("Search settings") },
+            leadingIcon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Default.Search, contentDescription = null) }
+        )
+        SettingsSection("Appearance", searchQuery) {
             Text("Theme", style = MaterialTheme.typography.titleSmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FrameFilterChip("System", selected = themeMode == "system", onClick = { onSetThemeMode("system") })
@@ -149,7 +159,7 @@ fun SettingsScreen(
             }
         }
 
-        SettingsSection("Content") {
+        SettingsSection("Content", searchQuery) {
             val countries = listOf("NP" to "Nepal", "IN" to "India", "BD" to "Bangladesh", "US" to "United States", "GB" to "United Kingdom", "AU" to "Australia", "CA" to "Canada", "JP" to "Japan", "KR" to "South Korea", "DE" to "Germany", "FR" to "France", "BR" to "Brazil", "ID" to "Indonesia", "PH" to "Philippines", "LK" to "Sri Lanka", "PK" to "Pakistan")
             val selectedName = countries.firstOrNull { it.first == contentCountry }?.second ?: contentCountry
             SettingRow(
@@ -158,7 +168,7 @@ fun SettingsScreen(
             ) { showCountryPicker = true }
         }
 
-        SettingsSection("Playback") {
+        SettingsSection("Playback", searchQuery) {
             SettingSwitch(
                 "Autoplay next video",
                 "Continue to the next recommended video when the current one ends.",
@@ -193,7 +203,7 @@ fun SettingsScreen(
             Text("Segment timing is community-submitted and may be inaccurate.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
-        SettingsSection("Community data") {
+        SettingsSection("Community data", searchQuery) {
             SettingSwitch(
                 "DeArrow titles",
                 "Replace clickbait titles with community-submitted ones when available.",
@@ -212,7 +222,7 @@ fun SettingsScreen(
             Text("Community data may be missing or inaccurate; playback is never blocked when these services are unavailable.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
-        SettingsSection("Notifications") {
+        SettingsSection("Notifications", searchQuery) {
             SettingSwitch(
                 "New upload notifications",
                 "Check subscribed channels about every 12 hours. The first check quietly saves a baseline; only later uploads trigger alerts.",
@@ -226,7 +236,7 @@ fun SettingsScreen(
             )
         }
 
-        SettingsSection("Feed") {
+        SettingsSection("Feed", searchQuery) {
             SettingSwitch(
                 "Hide Shorts",
                 "Hide channel uploads that are one minute or shorter when duration is available.",
@@ -265,7 +275,7 @@ fun SettingsScreen(
             }
         }
 
-        SettingsSection("Personalisation") {
+        SettingsSection("Personalisation", searchQuery) {
             SettingSwitch(
                 "Personalised Home feed",
                 "Use your watch history, searches and liked videos to rank a generic video pool. Interests stay on this device.",
@@ -297,7 +307,7 @@ fun SettingsScreen(
             )
         }
 
-        SettingsSection("Playback source") {
+        SettingsSection("Playback source", searchQuery) {
             Text("Piped", style = MaterialTheme.typography.titleMedium)
             Text("Use a Piped server you choose as an alternate playback source. Off by default.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedTextField(
@@ -319,7 +329,7 @@ fun SettingsScreen(
             }
         }
 
-        SettingsSection("Your data") {
+        SettingsSection("Your data", searchQuery) {
             SettingRow(
                 "Import Google Takeout", "Review an archive before anything is saved.",
                 "Open", MaterialTheme.colorScheme.primary, onImport
@@ -423,7 +433,8 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun SettingsSection(title: String, content: @Composable () -> Unit) {
+private fun SettingsSection(title: String, searchQuery: String = "", content: @Composable () -> Unit) {
+    if (searchQuery.isNotBlank() && !title.contains(searchQuery.trim(), ignoreCase = true)) return
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
             title,
