@@ -215,7 +215,7 @@ fun PlayerScreen(
     }
     val videoTitle = (if (deArrowEnabled) communityTitle else null)?.takeIf { it.isNotBlank() }
         ?: metadata?.title?.takeIf { it.isNotBlank() }
-        ?: "Video"
+        ?: "Loading…"
     LaunchedEffect(videoId, metadata?.title, metadata?.thumbnailUrl) {
         val title = metadata?.title?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
         session.updateCurrentMetadata(videoId, title, metadata?.thumbnailUrl, metadata?.channelName)
@@ -350,8 +350,8 @@ fun PlayerScreen(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
             ) {
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Video unavailable", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text(s.message, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                    Text("Couldn’t play this video", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("This video may be unavailable or in a format this device can’t decode.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                     Button(onClick = vm::load, shape = CircleShape, modifier = Modifier.height(44.dp)) { Text("Try again") }
                 }
             }
@@ -374,7 +374,7 @@ fun PlayerScreen(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            sessionState.error.orEmpty(),
+                            "Playback couldn’t continue. Try again or choose another video.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onErrorContainer,
                             modifier = Modifier.weight(1f)
