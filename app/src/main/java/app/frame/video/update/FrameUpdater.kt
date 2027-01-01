@@ -73,6 +73,10 @@ object FrameUpdater {
     suspend fun downloadAndInstall(context: Context) = withContext(Dispatchers.IO) {
         val current = mutableState.value
         val url = current.apkUrl ?: throw IllegalStateException("Check for updates first.")
+        val releaseUrl = URL(url)
+        require(releaseUrl.protocol == "https" && releaseUrl.host == "github.com" && releaseUrl.path.startsWith("/Shahisha1/FrameTube/releases/download/")) {
+            "GitHub returned an unexpected APK download address."
+        }
         mutableState.value = current.copy(downloading = true, progress = 0, error = null)
         try {
             val destination = File(context.cacheDir, "updates/FrameTube-update.apk")
@@ -86,7 +90,9 @@ object FrameUpdater {
             try {
                 connection.connect()
                 check(connection.responseCode in 200..299) { "Download failed (HTTP ${connection.responseCode})." }
+                check(connection.url.host in setOf("github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com")) { "APK download redirected to an unexpected host." }
                 val total = connection.contentLengthLong
+                check(total <= 250L * 1024L * 1024L || total < 0L) { "APK is larger than the allowed download size." }
                 connection.inputStream.use { input ->
                     destination.outputStream().use { output ->
                         val buffer = ByteArray(64 * 1024)
@@ -96,6 +102,7 @@ object FrameUpdater {
                             if (count < 0) break
                             output.write(buffer, 0, count)
                             copied += count
+                            check(copied <= 250L * 1024L * 1024L) { "APK is larger than the allowed download size." }
                             mutableState.value = mutableState.value.copy(
                                 progress = if (total > 0) ((copied * 100) / total).toInt().coerceIn(0, 100) else 0
                             )
