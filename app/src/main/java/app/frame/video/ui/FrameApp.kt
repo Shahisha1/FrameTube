@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
@@ -188,7 +189,7 @@ fun FrameApp(
     val isSearchDestination = destination?.hierarchy?.any { it.route == Routes.SEARCH } == true
     val isWatchDestination = destination?.hierarchy?.any { it.route == Routes.PLAYER || it.route == Routes.DETAILS || it.route == Routes.LOCAL_PLAYER } == true
     val isRootDestination = items.any { item -> destination?.hierarchy?.any { it.route == item.route } == true }
-    val showNavigation = !isWatchDestination && !isShortsDestination
+    val showNavigation = isRootDestination && !isWatchDestination && !isShortsDestination
     val sessionState by container.playbackSession.state.collectAsStateWithLifecycle()
     val discoveryState by discovery.state.collectAsStateWithLifecycle()
     val view = LocalView.current
@@ -240,7 +241,7 @@ fun FrameApp(
                             Icon(Icons.Default.Download, contentDescription = "Downloads")
                         }
                         IconButton(onClick = { nav.navigate(Routes.HISTORY) }, modifier = Modifier.size(44.dp)) {
-                            Icon(Icons.Default.Refresh, contentDescription = "History")
+                            Icon(Icons.Default.History, contentDescription = "History")
                         }
                         Box {
                             IconButton(onClick = { topMenuExpanded = true }, modifier = Modifier.size(44.dp)) {
@@ -250,7 +251,7 @@ fun FrameApp(
                                 fun open(route: String) { topMenuExpanded = false; nav.navigate(route) }
                                 FrameMenuItem("Subscriptions", Icons.Default.Subscriptions) { open(Routes.SUBSCRIPTIONS) }
                                 FrameMenuItem("Playlists", Icons.Default.VideoLibrary) { open(Routes.PLAYLISTS) }
-                                FrameMenuItem("Watch history", Icons.Default.Refresh) { open(Routes.HISTORY) }
+                                FrameMenuItem("Watch history", Icons.Default.History) { open(Routes.HISTORY) }
                                 FrameMenuItem("Liked videos", Icons.Default.Favorite) { open(Routes.LIKED) }
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                 FrameMenuItem("Settings", Icons.Default.Settings) { open(Routes.SETTINGS) }
@@ -370,121 +371,48 @@ fun FrameApp(
                             }
                         }
                     }
-                    if (showNavigation) Box(Modifier.fillMaxWidth().height(72.dp)) {
-                        Surface(
-                            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(72.dp),
-                            shape = RoundedCornerShape(0.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            contentColor = MaterialTheme.colorScheme.onSurface,
-                            shadowElevation = 0.dp
+                    if (showNavigation) {
+                        NavigationBar(
+                            modifier = Modifier.fillMaxWidth(),
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 0.dp
                         ) {
-                            BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 5.dp)) {
-                            val slot = maxWidth / items.size
-                            val selectedIndex = items.indexOfFirst { item -> destination?.hierarchy?.any { it.route == item.route } == true }
-                            var pillIndex by remember { mutableStateOf(0) }
-                            if (selectedIndex >= 0 && items[selectedIndex].route != Routes.SEARCH) pillIndex = selectedIndex
-                            val pillOffset by animateDpAsState(
-                                targetValue = slot * pillIndex,
-                                animationSpec = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMediumLow),
-                                label = "navPill"
-                            )
-                            val pillAlpha by animateFloatAsState(
-                                targetValue = if (selectedIndex >= 0 && selectedIndex == pillIndex) 1f else 0f,
-                                animationSpec = tween(120),
-                                label = "navPillAlpha"
-                            )
-                            Box(
-                                Modifier.align(Alignment.CenterStart).offset(x = pillOffset).width(slot).height(52.dp)
-                                    .alpha(pillAlpha)
-                                    .clip(RoundedCornerShape(26.dp))
-                                    .background(MaterialTheme.colorScheme.primaryContainer)
-                            )
-                            Row(
-                                Modifier.fillMaxSize(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                items.forEach { item ->
-                                    // Search keeps its label here; its icon is the raised button above.
-                                    val isSearch = item.route == Routes.SEARCH
-                                    val selected = destination?.hierarchy?.any { it.route == item.route } == true
-                                    val contentColor by animateColorAsState(
-                                        targetValue = when {
-                                            selected && isSearch -> MaterialTheme.colorScheme.primary
-                                            selected -> MaterialTheme.colorScheme.onPrimaryContainer
-                                            else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                        animationSpec = tween(140),
-                                        label = "navContent"
-                                    )
-                                    Column(
-                                        Modifier.weight(1f).height(52.dp)
-                                            .clip(RoundedCornerShape(26.dp))
-                                            .clickable(role = Role.Tab) {
-                                                when (item.route) {
-                                                    Routes.HOME -> {
-                                                        if (selected) {
-                                                            homeScrollRequest += 1
-                                                        } else {
-                                                            nav.navigate(Routes.HOME) {
-                                                                popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                                                                launchSingleTop = true
-                                                                restoreState = true
-                                                            }
-                                                        }
-                                                    }
-                                                    Routes.SEARCH -> {
-                                                        if (isSearchDestination) searchFocusRequest += 1 else openSearch()
-                                                    }
-                                                    else -> {
-                                                        nav.navigate(item.route) {
-                                                            popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                                                            launchSingleTop = true
-                                                            restoreState = true
-                                                        }
-                                                    }
+                            items.forEach { item ->
+                                val selected = destination?.hierarchy?.any { it.route == item.route } == true
+                                NavigationBarItem(
+                                    selected = selected,
+                                    onClick = {
+                                        when (item.route) {
+                                            Routes.HOME -> {
+                                                if (selected) homeScrollRequest += 1
+                                                else nav.navigate(Routes.HOME) {
+                                                    popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                                                    launchSingleTop = true
+                                                    restoreState = true
                                                 }
-                                            },
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = if (isSearch) Arrangement.Bottom else Arrangement.Center
-                                    ) {
-                                        val iconScale by animateFloatAsState(
-                                            targetValue = if (selected) 1.12f else 1f,
-                                            animationSpec = spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium),
-                                            label = "navIcon"
-                                        )
-                                        if (!isSearch) Icon(
-                                            item.icon,
-                                            contentDescription = item.label,
-                                            tint = contentColor,
-                                            modifier = Modifier.size(22.dp).scale(iconScale)
-                                        )
-                                        Text(
-                                            item.label,
-                                            maxLines = 1,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = contentColor
-                                        )
-                                    }
-                                }
+                                            }
+                                            Routes.SEARCH -> {
+                                                if (isSearchDestination) searchFocusRequest += 1 else openSearch()
+                                            }
+                                            else -> nav.navigate(item.route) {
+                                                popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                                                launchSingleTop = true
+                                                restoreState = true
+                                            }
+                                        }
+                                    },
+                                    icon = { Icon(item.icon, contentDescription = item.label, modifier = Modifier.size(24.dp)) },
+                                    label = { Text(item.label, maxLines = 1, style = MaterialTheme.typography.labelSmall) },
+                                    alwaysShowLabel = true,
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = MaterialTheme.colorScheme.primary,
+                                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                )
                             }
-                            }
-                        }
-                        Box(
-                            Modifier.align(Alignment.TopCenter).size(52.dp)
-                                .shadow(8.dp, CircleShape)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary)
-                                .clickable(role = Role.Button) {
-                                    if (isSearchDestination) searchFocusRequest += 1 else openSearch()
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                Icons.Default.Search,
-                                contentDescription = "Search videos",
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(26.dp)
-                            )
                         }
                     }
                 }
