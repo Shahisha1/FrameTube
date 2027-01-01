@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,10 +35,21 @@ import androidx.compose.ui.unit.sp
 import app.frame.video.domain.provider.VideoMetadataResult
 
 @Composable
-fun WatchHeader(title: String, metadataLine: String?, description: String?) {
-    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Text(title, style = MaterialTheme.typography.titleSmall.copy(fontSize = 18.sp, lineHeight = 23.sp), fontWeight = FontWeight.SemiBold)
-        if (!metadataLine.isNullOrBlank()) Text(metadataLine, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+fun WatchHeader(
+    title: String,
+    metadataLine: String?,
+    description: String?,
+    loading: Boolean = false,
+    trailingContent: (@Composable () -> Unit)? = null
+) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (loading) Box(Modifier.weight(1f).padding(vertical = 4.dp).height(22.dp).clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh))
+            else Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall.copy(fontSize = 18.sp, lineHeight = 23.sp), fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            trailingContent?.invoke()
+        }
+        if (loading) Box(Modifier.fillMaxWidth(0.42f).height(12.dp).clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh))
+        else if (!metadataLine.isNullOrBlank()) Text(metadataLine, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         val cleanDescription = description?.trim().orEmpty()
         if (cleanDescription.isNotEmpty()) {
             var expanded by remember(cleanDescription) { mutableStateOf(false) }

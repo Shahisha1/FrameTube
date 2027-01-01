@@ -1,5 +1,7 @@
 package app.frame.video.ui.screens
 
+import android.text.Html
+
 import android.view.LayoutInflater
 import app.frame.video.ui.components.shareVideo
 import app.frame.video.ui.components.CommentsSheet
@@ -25,6 +27,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -65,6 +68,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -324,7 +328,7 @@ private fun ShortsActivePage(
     val subscribed by subscribedFlow.collectAsStateWithLifecycle(initialValue = false)
     val context = LocalContext.current
     var showPlaylistPicker by remember(video.videoId) { mutableStateOf(false) }
-    var description by remember(video.videoId) { mutableStateOf(video.description) }
+    var description by remember(video.videoId) { mutableStateOf(video.description?.let { Html.fromHtml(it, Html.FROM_HTML_MODE_LEGACY).toString().trim() }) }
     var descriptionExpanded by remember(video.videoId) { mutableStateOf(false) }
     LaunchedEffect(video.videoId, metadataProvider) {
         if (description.isNullOrBlank()) {
@@ -335,7 +339,7 @@ private fun ShortsActivePage(
             } catch (_: Exception) {
                 null
             }
-            description = metadata?.description?.takeIf { it.isNotBlank() } ?: description
+            description = metadata?.description?.takeIf { it.isNotBlank() }?.let { Html.fromHtml(it, Html.FROM_HTML_MODE_LEGACY).toString().trim() } ?: description
         }
     }
     var muted by remember(video.videoId) { mutableStateOf(false) }
@@ -388,7 +392,7 @@ private fun ShortsActivePage(
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 )
                 Text(
-                    playback.message,
+                    "This Short may be unavailable or in a format this device can’t decode.",
                     color = Color.White.copy(alpha = 0.72f),
                     style = MaterialTheme.typography.bodyMedium,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -397,6 +401,17 @@ private fun ShortsActivePage(
                     Icon(Icons.Default.Refresh, contentDescription = "Retry playback", tint = Color.White)
                 }
             }
+        }
+
+        Box(Modifier.fillMaxWidth().height(120.dp).align(Alignment.TopCenter).background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.65f), Color.Transparent))))
+        Box(Modifier.fillMaxWidth().fillMaxHeight(0.35f).align(Alignment.BottomCenter).background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.80f)))))
+        Box(
+            Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(14.dp).size(44.dp).clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.48f))
+                .clickable(role = Role.Button, onClickLabel = if (muted) "Unmute" else "Mute") { muted = !muted },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(if (muted) Icons.Default.VolumeOff else Icons.Default.VolumeUp, contentDescription = if (muted) "Unmute" else "Mute", tint = Color.White, modifier = Modifier.size(22.dp))
         }
 
         val paused = sessionState.currentVideoId == video.videoId && !sessionState.isPlaying &&
@@ -417,7 +432,7 @@ private fun ShortsActivePage(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    sessionState.error.orEmpty(),
+                    "This Short couldn’t play. Try again or choose another video.",
                     color = Color.White,
                     style = MaterialTheme.typography.bodyMedium,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -457,7 +472,7 @@ private fun ShortsActivePage(
                         )
                     }
                     Text(
-                        video.channelName?.takeIf { it.isNotBlank() } ?: "Shorts",
+                        video.channelName?.takeIf { it.isNotBlank() } ?: "",
                         color = Color.White,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
@@ -547,10 +562,6 @@ private fun ShortsActivePage(
             ShortsAction(Icons.Default.PlaylistAdd, "Save") { showPlaylistPicker = true }
             ShortsAction(Icons.Default.Share, "Share") { shareVideo(context, video.videoId) }
             ShortsAction(Icons.Default.Info, "Details") { onOpenVideo(video.videoId) }
-            ShortsAction(
-                if (muted) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
-                if (muted) "Unmute" else "Mute"
-            ) { muted = !muted }
             VideoMenuButton(
                 video.videoId, video.title ?: "Short video", video.thumbnailUrl,
                 modifier = Modifier.background(Color.Black.copy(alpha = 0.30f), CircleShape),
@@ -669,9 +680,9 @@ private fun ShortsAction(
             icon,
             contentDescription = null,
             tint = Color.White,
-            modifier = Modifier.background(Color.Black.copy(alpha = 0.45f), CircleShape).padding(10.dp).size(24.dp)
+            modifier = Modifier.size(44.dp).background(Color.Black.copy(alpha = 0.48f), CircleShape).padding(11.dp)
         )
-        Text(label, color = Color.White, style = MaterialTheme.typography.labelSmall)
+        Text(label, color = Color.White, style = MaterialTheme.typography.labelMedium)
     }
 }
 

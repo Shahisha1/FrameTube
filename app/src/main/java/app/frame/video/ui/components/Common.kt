@@ -160,11 +160,14 @@ fun VideoRow(
     trailingContent: (@Composable () -> Unit)? = null
 ) {
     val title = video.title.takeIf { it.isNotBlank() && it != video.id } ?: "Video title unavailable"
-    val thumbnail = video.thumbnailUrl?.takeIf { it.isNotBlank() } ?: "https://i.ytimg.com/vi/${video.id}/hqdefault.jpg"
+    val thumbnail = video.thumbnailUrl?.takeIf { it.isNotBlank() }
     Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp), shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface) {
         Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Open video") { onOpen(video.id) }.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
             Box(Modifier.size(128.dp, 72.dp).clip(RoundedCornerShape(8.dp))) {
-                VideoThumbnail(thumbnail, Modifier.fillMaxSize())
+                if (thumbnail != null) VideoThumbnail(thumbnail, Modifier.fillMaxSize())
+                else Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.PlayArrow, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(30.dp))
+                }
                 video.durationSeconds?.takeIf { it > 0L }?.let {
                     val total = it
                     val label = if (total >= 3_600L) "%d:%02d:%02d".format(total / 3_600, (total % 3_600) / 60, total % 60) else "%d:%02d".format(total / 60, total % 60)

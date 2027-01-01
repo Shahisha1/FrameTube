@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.displayCutoutPadding
@@ -41,6 +42,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Forward10
@@ -92,6 +94,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -215,7 +218,7 @@ fun PlayerScreen(
     }
     val videoTitle = (if (deArrowEnabled) communityTitle else null)?.takeIf { it.isNotBlank() }
         ?: metadata?.title?.takeIf { it.isNotBlank() }
-        ?: "Video"
+        ?: "Loading…"
     LaunchedEffect(videoId, metadata?.title, metadata?.thumbnailUrl) {
         val title = metadata?.title?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
         session.updateCurrentMetadata(videoId, title, metadata?.thumbnailUrl, metadata?.channelName)
@@ -324,7 +327,20 @@ fun PlayerScreen(
         modifier = if (immersive) Modifier else Modifier.statusBarsPadding().navigationBarsPadding(),
         player = {
         when (val s = state) {
-            PlayerUiState.Loading -> Card(
+            PlayerUiState.Loading -> if (sessionState.currentVideoId == videoId && sessionState.error != null) Card(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+            ) {
+                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Couldn’t play this video", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("This video may be unavailable or in a format this device can’t decode.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = vm::load, shape = CircleShape, modifier = Modifier.height(44.dp)) { Text("Try again") }
+                        TextButton(onClick = onBack, modifier = Modifier.height(44.dp)) { Text("Go back") }
+                    }
+                }
+            } else Card(
                 modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
                 shape = RoundedCornerShape(0.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
@@ -350,9 +366,12 @@ fun PlayerScreen(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
             ) {
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Video unavailable", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Text(s.message, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-                    Button(onClick = vm::load, shape = CircleShape, modifier = Modifier.height(44.dp)) { Text("Try again") }
+                    Text("Couldn’t play this video", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("This video may be unavailable or in a format this device can’t decode.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = vm::load, shape = CircleShape, modifier = Modifier.height(44.dp)) { Text("Try again") }
+                        TextButton(onClick = onBack, modifier = Modifier.height(44.dp)) { Text("Go back") }
+                    }
                 }
             }
         }
@@ -374,7 +393,7 @@ fun PlayerScreen(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            sessionState.error.orEmpty(),
+                            "Playback couldn’t continue. Try again or choose another video.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onErrorContainer,
                             modifier = Modifier.weight(1f)
@@ -386,7 +405,19 @@ fun PlayerScreen(
             WatchHeader(
                 title = videoTitle,
                 metadataLine = metadataLine,
-                description = metadata?.description
+                description = metadata?.description,
+                loading = metadata == null,
+                trailingContent = {
+                    Box {
+                        IconButton(onClick = { showMoreMenu = true }) {
+                            Icon(Icons.Default.MoreVert, contentDescription = "More video options")
+                        }
+                        FrameMenu(showMoreMenu, { showMoreMenu = false }) {
+                            VideoMenuEntries(videoId, videoTitle, metadata?.thumbnailUrl, { showMoreMenu = false }) { showPlaylistPicker = true }
+                            FrameMenuItem("Settings", Icons.Default.Settings) { showMoreMenu = false; onOpenSettings() }
+                        }
+                    }
+                }
             )
 
             if (channel != null) {
@@ -478,123 +509,30 @@ fun PlayerScreen(
                 }
             }
 
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconToggleButton(
-                            checked = liked,
-                            onCheckedChange = { requested ->
-                                scope.launch {
-                                    try {
-                                        library.ensureVideo(videoId, videoTitle, metadata?.thumbnailUrl)
-                                        library.setLiked(videoId, requested)
-                                    } catch (cancelled: CancellationException) {
-                                        throw cancelled
-                                    } catch (_: Exception) { }
-                                }
-                            }
-                        ) {
-                            Icon(
-                                if (liked) Icons.Default.ThumbUp else Icons.Default.ThumbUpOffAlt,
-                                contentDescription = if (liked) "Unlike video" else "Like video",
-                                tint = if (liked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                        val voteData = votes
-                        if (returnDislikeEnabled && voteData != null) {
-                            HorizontalDivider(
-                                Modifier.size(width = 1.dp, height = 22.dp),
-                                color = MaterialTheme.colorScheme.outlineVariant
-                            )
-                            Row(
-                                Modifier.padding(start = 4.dp, end = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Icon(
-                                    Icons.Default.ThumbDown,
-                                    contentDescription = "Community dislikes",
-                                    modifier = Modifier.size(20.dp),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    compactVideoCount(voteData.dislikes),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
+            Row(Modifier.fillMaxWidth().height(48.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                @Composable
+                fun RowScope.WatchAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, selected: Boolean = false, onClick: () -> Unit) {
+                    Column(Modifier.weight(1f).fillMaxSize().clickable(role = Role.Button, onClickLabel = label, onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                        Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp), tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                        Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1, color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-                ) {
-                    TextButton(
-                        onClick = { showPlaylistPicker = true },
-                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)
-                    ) {
-                        Icon(Icons.Default.PlaylistAdd, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Text("Save", modifier = Modifier.padding(start = 4.dp))
+                WatchAction(if (liked) Icons.Default.ThumbUp else Icons.Default.ThumbUpOffAlt, "Like", selected = liked) {
+                    scope.launch {
+                        try { library.ensureVideo(videoId, videoTitle, metadata?.thumbnailUrl); library.setLiked(videoId, !liked) }
+                        catch (cancelled: CancellationException) { throw cancelled }
+                        catch (_: Exception) { }
                     }
                 }
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-                ) {
-                    TextButton(
-                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
-                        onClick = {
-                        val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(android.content.Intent.EXTRA_TEXT, "https://www.youtube.com/watch?v=$videoId")
-                        }
-                        context.startActivity(android.content.Intent.createChooser(intent, "Share video"))
-                    }) {
-                        Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Text("Share", modifier = Modifier.padding(start = 4.dp))
+                WatchAction(Icons.Default.PlaylistAdd, "Save") { showPlaylistPicker = true }
+                WatchAction(Icons.Default.Share, "Share") {
+                    val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(android.content.Intent.EXTRA_TEXT, "https://www.youtube.com/watch?v=$videoId")
                     }
+                    context.startActivity(android.content.Intent.createChooser(intent, "Share video"))
                 }
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-                ) {
-                    TextButton(
-                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
-                        onClick = { scope.launch { startDownload(context, downloadStore, videoId, videoTitle) } }
-                    ) {
-                        Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Text("Download", modifier = Modifier.padding(start = 4.dp))
-                    }
-                }
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-                ) {
-                    TextButton(
-                        onClick = { showMoreMenu = true },
-                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)
-                    ) {
-                        Icon(Icons.Default.Settings, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Text("More", modifier = Modifier.padding(start = 4.dp))
-                    }
-                    FrameMenu(showMoreMenu, { showMoreMenu = false }) {
-                        VideoMenuEntries(videoId, videoTitle, metadata?.thumbnailUrl, { showMoreMenu = false }) { showPlaylistPicker = true }
-                        FrameMenuItem("Settings", Icons.Default.Settings) { showMoreMenu = false; onOpenSettings() }
-                    }
-                }
+                WatchAction(Icons.Default.Download, "Download") { scope.launch { startDownload(context, downloadStore, videoId, videoTitle) } }
             }
 
             if (sessionState.queue.entries.size > 1) {
@@ -631,7 +569,7 @@ fun PlayerScreen(
                 }
             }
 
-            CommentsSummary(
+            if (metadata != null) CommentsSummary(
                 comments = comments,
                 totalCount = commentTotal,
                 loading = commentsLoading,
