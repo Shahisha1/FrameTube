@@ -108,7 +108,7 @@ object FrameUpdater {
             }
             check(destination.length() > 0L) { "Downloaded APK is empty." }
             verifyPackage(context, destination)
-            withContext(Dispatchers.Main) {
+            val installerOpened = withContext(Dispatchers.Main) {
                 if (Build.VERSION.SDK_INT >= 26 && !context.packageManager.canRequestPackageInstalls()) {
                     val settings = Intent(
                         android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
@@ -119,15 +119,18 @@ object FrameUpdater {
                         downloading = false,
                         message = "Allow installs from FrameTube, then tap Download & install again."
                     )
-                    return@withContext
+                    false
+                } else {
+                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.updateprovider", destination)
+                    val install = Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
+                        data = uri
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    context.startActivity(install)
+                    true
                 }
-                val uri = FileProvider.getUriForFile(context, "${context.packageName}.updateprovider", destination)
-                val install = Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
-                    data = uri
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                context.startActivity(install)
             }
+            if (!installerOpened) return@withContext
             mutableState.value = mutableState.value.copy(downloading = false, progress = 100, message = "APK verified. Confirm installation in Android.")
         } catch (error: Exception) {
             mutableState.value = mutableState.value.copy(downloading = false, error = error.message ?: "Update failed.")
