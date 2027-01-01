@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.util.Log
+import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
@@ -23,6 +24,7 @@ import app.frame.video.domain.playback.PlaybackRepeatMode
 import app.frame.video.domain.playback.PlaybackQueueSnapshot
 import app.frame.video.domain.playback.PlaybackCompletionPolicy
 import app.frame.video.domain.playback.PlaybackRecoveryPolicy
+import app.frame.video.domain.playback.SleepTimerDeadline
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -93,6 +95,8 @@ class PlaybackSession(
     private var autoplayEnabled = true
     private var audioOnlyRequested = false
     private var sleepTimerJob: Job? = null
+    private val sleepTimerPreferences = appContext.getSharedPreferences("playback_session", Context.MODE_PRIVATE)
+    private val sleepTimerDeadlineKey = "sleep_timer_deadline_at_ms"
 
     private val listener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -131,6 +135,7 @@ class PlaybackSession(
         )
         exoPlayer.setHandleAudioBecomingNoisy(true)
         player.addListener(listener)
+        restoreSleepTimer()
         scope.launch {
             // Only tick the position clock while audio/video is actually playing.
             playing.collect { isPlaying ->
@@ -247,25 +252,46 @@ class PlaybackSession(
 
     fun startSleepTimer(durationMs: Long) {
         val duration = durationMs.coerceIn(60_000L, 4 * 60 * 60 * 1_000L)
-        sleepTimerJob?.cancel()
-        _state.value = _state.value.copy(sleepTimerRemainingMs = duration)
-        sleepTimerJob = scope.launch {
-            var remaining = duration
-            while (remaining > 0L) {
-                delay(1_000L)
-                remaining = (remaining - 1_000L).coerceAtLeast(0L)
-                _state.value = _state.value.copy(sleepTimerRemainingMs = remaining)
-            }
-            player.pause()
-            publish()
-            sleepTimerJob = null
-        }
+        val deadline = System.currentTimeMillis() + duration
+        sleepTimerPreferences.edit().putLong(sleepTimerDeadlineKey, deadline).apply()
+        scheduleSleepTimer(deadline)
     }
 
     fun cancelSleepTimer() {
         sleepTimerJob?.cancel()
         sleepTimerJob = null
+        sleepTimerDeadlineAtMs = 0L
+        sleepTimerPreferences.edit().remove(sleepTimerDeadlineKey).apply()
         _state.value = _state.value.copy(sleepTimerRemainingMs = 0L)
+    }
+
+    private var sleepTimerDeadlineAtMs = 0L
+
+    private fun restoreSleepTimer() {
+        val deadline = sleepTimerPreferences.getLong(sleepTimerDeadlineKey, 0L)
+        if (SleepTimerDeadline.remainingMs(deadline, System.currentTimeMillis()) > 0L) {
+            scheduleSleepTimer(deadline)
+        } else {
+            sleepTimerPreferences.edit().remove(sleepTimerDeadlineKey).apply()
+        }
+    }
+
+    private fun scheduleSleepTimer(deadlineAtMs: Long) {
+        sleepTimerJob?.cancel()
+        sleepTimerDeadlineAtMs = deadlineAtMs
+        sleepTimerJob = scope.launch {
+            while (true) {
+                val remaining = SleepTimerDeadline.remainingMs(deadlineAtMs, System.currentTimeMillis())
+                _state.value = _state.value.copy(sleepTimerRemainingMs = remaining)
+                if (remaining == 0L) break
+                delay(minOf(1_000L, remaining))
+            }
+            sleepTimerPreferences.edit().remove(sleepTimerDeadlineKey).apply()
+            sleepTimerDeadlineAtMs = 0L
+            player.pause()
+            publish()
+            sleepTimerJob = null
+        }
     }
 
     fun retryCurrent() {
@@ -292,6 +318,7 @@ class PlaybackSession(
     }
 
     fun resume() {
+        ensurePlaybackService()
         player.play()
         publish()
     }
@@ -350,6 +377,7 @@ class PlaybackSession(
     fun release() {
         invalidatePendingResolution()
         sleepTimerJob?.cancel()
+        // Keep the persisted deadline so a recreated session can resume the countdown.
         player.removeListener(listener)
         scope.cancel()
         exoPlayer.release()
@@ -358,8 +386,7 @@ class PlaybackSession(
     private fun advanceAfterCompletion() {
         val snapshot = queue.snapshot()
         if (snapshot.current != null &&
-            snapshot.mode != PlaybackQueueMode.SHORTS &&
-            _state.value.repeatMode == PlaybackRepeatMode.ONE
+            PlaybackCompletionPolicy.shouldRepeatCurrent(snapshot.mode, _state.value.repeatMode)
         ) {
             player.seekTo(0L)
             player.play()
@@ -373,8 +400,8 @@ class PlaybackSession(
         val next = queue.next()
         if (next != null) {
             requestQueueEntry(next)
-        } else if (_state.value.repeatMode == PlaybackRepeatMode.ALL &&
-            snapshot.mode in setOf(PlaybackQueueMode.USER, PlaybackQueueMode.AUTOPLAY) &&
+        } else if (
+            PlaybackCompletionPolicy.shouldRepeatQueue(snapshot.mode, _state.value.repeatMode) &&
             snapshot.entries.isNotEmpty()
         ) {
             val first = snapshot.entries.first()
@@ -510,7 +537,6 @@ class PlaybackSession(
             if (positionMs > 0L && kotlin.math.abs(player.currentPosition - positionMs) > 1_500L) {
                 player.seekTo(positionMs)
             }
-            player.play()
         } else {
             val item = MediaItem.Builder()
                 .setMediaId(entry.videoId)
@@ -520,9 +546,9 @@ class PlaybackSession(
                 .build()
             player.setMediaItem(item, positionMs.coerceAtLeast(0L))
             player.prepare()
-            player.play()
         }
         ensurePlaybackService()
+        player.play()
         _state.value = _state.value.copy(
             currentVideoId = entry.videoId,
             currentTitle = entry.title,
@@ -574,8 +600,8 @@ class PlaybackSession(
 
     private fun ensurePlaybackService() {
         try {
-            appContext.startService(Intent(appContext, PlaybackService::class.java))
-        } catch (_: IllegalStateException) {
+            ContextCompat.startForegroundService(appContext, Intent(appContext, PlaybackService::class.java))
+        } catch (_: Exception) {
             // Playback itself continues even if the platform blocks the service start.
         }
     }
