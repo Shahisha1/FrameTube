@@ -52,12 +52,10 @@ object FrameUpdater {
             require(tag.matches(Regex("""\d+\.\d+\.\d+"""))) { "GitHub release has an invalid version tag." }
             val assets = json.optJSONArray("assets")
             var apkUrl: String? = null
-            var checksumUrl: String? = null
             if (assets != null) for (i in 0 until assets.length()) {
                 val asset = assets.getJSONObject(i)
                 when (asset.optString("name")) {
                     "FrameTube-v$tag.apk" -> apkUrl = asset.optString("browser_download_url")
-                    "SHA256SUMS" -> checksumUrl = asset.optString("browser_download_url")
                 }
             }
             require(!apkUrl.isNullOrBlank()) { "This release has no compatible FrameTube APK." }
@@ -66,9 +64,6 @@ object FrameUpdater {
                 apkUrl = apkUrl,
                 message = if (compareVersions(tag, BuildConfig.VERSION_NAME) > 0) "Update available" else "You're up to date."
             )
-            if (!checksumUrl.isNullOrBlank()) {
-                mutableState.value = mutableState.value.copy(message = "Update available. Checksum file published.")
-            }
         } catch (error: Exception) {
             mutableState.value = previous.copy(checking = false, error = error.message ?: "Could not check for updates.")
         } finally {
@@ -141,7 +136,7 @@ object FrameUpdater {
         require(installedSigners.isNotEmpty() && installedSigners == candidateSigners) {
             "APK signing key does not match this installation. Update blocked."
         }
-        require(candidate.longVersionCode > Build.VERSION.SDK_INT.toLong()) { "Invalid APK version metadata." }
+        require(candidate.longVersionCode > installed.longVersionCode) { "Downloaded APK is not newer than the installed version." }
     }
 
     private fun requestJson(url: String): JSONObject {
