@@ -64,7 +64,8 @@ class VideoActions(
     val library: LibraryRepository,
     val session: PlaybackSession,
     val downloads: DownloadStore,
-    val onNotInterested: (String) -> Unit = {}
+    val onNotInterested: (String) -> Unit = {},
+    val onPlayAsAudio: (String) -> Unit = {}
 )
 
 val LocalVideoActions = staticCompositionLocalOf<VideoActions?> { null }
@@ -130,8 +131,8 @@ fun VideoMenuEntries(
     val scope = rememberCoroutineScope()
 
     VideoActionRow("Play as audio", Icons.Default.Headphones) {
-        actions.session.setAudioOnly(true)
         onDismiss()
+        actions.onPlayAsAudio(videoId)
     }
     VideoActionRow("Save to Watch later", Icons.Default.BookmarkAdd) {
         onDismiss()
