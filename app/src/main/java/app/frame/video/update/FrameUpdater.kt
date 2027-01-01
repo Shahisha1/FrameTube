@@ -109,9 +109,21 @@ object FrameUpdater {
             check(destination.length() > 0L) { "Downloaded APK is empty." }
             verifyPackage(context, destination)
             withContext(Dispatchers.Main) {
+                if (Build.VERSION.SDK_INT >= 26 && !context.packageManager.canRequestPackageInstalls()) {
+                    val settings = Intent(
+                        android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:${context.packageName}")
+                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    context.startActivity(settings)
+                    mutableState.value = mutableState.value.copy(
+                        downloading = false,
+                        message = "Allow installs from FrameTube, then tap Download & install again."
+                    )
+                    return@withContext
+                }
                 val uri = FileProvider.getUriForFile(context, "${context.packageName}.updateprovider", destination)
-                val install = Intent(Intent.ACTION_VIEW).apply {
-                    setDataAndType(uri, "application/vnd.android.package-archive")
+                val install = Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
+                    data = uri
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
                 context.startActivity(install)
@@ -124,10 +136,15 @@ object FrameUpdater {
     }
 
     private fun verifyPackage(context: Context, apk: File) {
-        val flags = if (Build.VERSION.SDK_INT >= 33) PackageManager.PackageInfoFlags.of(
-            PackageManager.GET_SIGNING_CERTIFICATES.toLong()
-        ) else @Suppress("DEPRECATION") PackageManager.GET_SIGNING_CERTIFICATES
-        val installed = context.packageManager.getPackageInfo(context.packageName, flags)
+        val installed = if (Build.VERSION.SDK_INT >= 33) {
+            context.packageManager.getPackageInfo(
+                context.packageName,
+                PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong())
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+        }
         val candidate = context.packageManager.getPackageArchiveInfo(apk.absolutePath, PackageManager.GET_SIGNING_CERTIFICATES)
             ?: error("Downloaded file is not a valid APK.")
         require(candidate.packageName == context.packageName) { "APK belongs to a different app." }
