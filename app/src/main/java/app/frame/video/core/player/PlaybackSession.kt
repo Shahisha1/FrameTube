@@ -91,6 +91,7 @@ class PlaybackSession(
     private var recoveryAttempts = 0
     private var recoveryVideoId: String? = null
     private var autoplayEnabled = true
+    private var audioOnlyRequested = false
     private var sleepTimerJob: Job? = null
 
     private val listener = object : Player.Listener {
@@ -301,6 +302,7 @@ class PlaybackSession(
 
     /** Hide the video track while keeping audio playback active. */
     fun setAudioOnly(enabled: Boolean) {
+        audioOnlyRequested = enabled
         exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
             .buildUpon()
             .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, enabled)
@@ -496,7 +498,7 @@ class PlaybackSession(
         // A newly loaded video returns to normal video playback after audio-only mode.
         exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
             .buildUpon()
-            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false)
+            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, audioOnlyRequested)
             .build()
         val current = player.currentMediaItem
         // A freshly resolved address for the video already playing must not restart it.
