@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Favorite
@@ -155,16 +156,13 @@ fun LibraryScreen(
                                         .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                                 ) {
                                     if (!video.thumbnailUrl.isNullOrBlank()) {
-                                        AsyncImage(
-                                            model = video.thumbnailUrl,
-                                            contentDescription = video.title,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize()
-                                        )
+                                        AsyncImage(model = video.thumbnailUrl, contentDescription = video.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                                    } else {
+                                        Icon(Icons.Default.PlayArrow, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.Center).size(30.dp))
                                     }
                                 }
                                 Text(
-                                    video.title?.takeIf { it.isNotBlank() && it != video.id } ?: "Video",
+                                    video.title?.takeIf { it.isNotBlank() && it != video.id } ?: "Title unavailable",
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Medium,
                                     maxLines = 2,

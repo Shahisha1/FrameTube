@@ -49,9 +49,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -372,46 +369,48 @@ fun FrameApp(
                         }
                     }
                     if (showNavigation) {
-                        NavigationBar(
-                            modifier = Modifier.fillMaxWidth(),
-                            containerColor = MaterialTheme.colorScheme.surface,
-                            tonalElevation = 0.dp
-                        ) {
-                            items.forEach { item ->
-                                val selected = destination?.hierarchy?.any { it.route == item.route } == true
-                                NavigationBarItem(
-                                    selected = selected,
-                                    onClick = {
-                                        when (item.route) {
-                                            Routes.HOME -> {
-                                                if (selected) homeScrollRequest += 1
-                                                else nav.navigate(Routes.HOME) {
+                        Box(Modifier.fillMaxWidth().height(72.dp).background(MaterialTheme.colorScheme.surface)) {
+                            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                                items.forEach { item ->
+                                    val selected = destination?.hierarchy?.any { it.route == item.route } == true
+                                    val isSearch = item.route == Routes.SEARCH
+                                    Column(
+                                        Modifier.weight(1f).fillMaxSize().clickable(role = Role.Tab, onClickLabel = item.label) {
+                                            when (item.route) {
+                                                Routes.HOME -> if (selected) homeScrollRequest += 1 else nav.navigate(Routes.HOME) {
                                                     popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                                                    launchSingleTop = true
-                                                    restoreState = true
+                                                    launchSingleTop = true; restoreState = true
+                                                }
+                                                Routes.SEARCH -> if (isSearchDestination) searchFocusRequest += 1 else openSearch()
+                                                else -> nav.navigate(item.route) {
+                                                    popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                                                    launchSingleTop = true; restoreState = true
                                                 }
                                             }
-                                            Routes.SEARCH -> {
-                                                if (isSearchDestination) searchFocusRequest += 1 else openSearch()
-                                            }
-                                            else -> nav.navigate(item.route) {
-                                                popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                                                launchSingleTop = true
-                                                restoreState = true
-                                            }
+                                        },
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = if (isSearch) Arrangement.Bottom else Arrangement.Center
+                                    ) {
+                                        if (isSearch) androidx.compose.foundation.layout.Spacer(Modifier.height(39.dp))
+                                        else Box(
+                                            Modifier.size(34.dp).clip(CircleShape).background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(item.icon, contentDescription = item.label, tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
                                         }
+                                        Text(item.label, maxLines = 1, style = MaterialTheme.typography.labelSmall, color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                            Box(
+                                Modifier.align(Alignment.TopCenter).size(52.dp).shadow(7.dp, CircleShape).clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary)
+                                    .clickable(role = Role.Button, onClickLabel = "Search videos") {
+                                        if (isSearchDestination) searchFocusRequest += 1 else openSearch()
                                     },
-                                    icon = { Icon(item.icon, contentDescription = item.label, modifier = Modifier.size(24.dp)) },
-                                    label = { Text(item.label, maxLines = 1, style = MaterialTheme.typography.labelSmall) },
-                                    alwaysShowLabel = true,
-                                    colors = NavigationBarItemDefaults.colors(
-                                        selectedIconColor = MaterialTheme.colorScheme.primary,
-                                        selectedTextColor = MaterialTheme.colorScheme.primary,
-                                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                )
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.Search, contentDescription = "Search videos", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(26.dp))
                             }
                         }
                     }

@@ -391,7 +391,7 @@ private fun ShortsActivePage(
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 )
                 Text(
-                    playback.message,
+                    "This Short may be unavailable or in a format this device can’t decode.",
                     color = Color.White.copy(alpha = 0.72f),
                     style = MaterialTheme.typography.bodyMedium,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -402,18 +402,16 @@ private fun ShortsActivePage(
             }
         }
 
+        Box(Modifier.fillMaxWidth().height(120.dp).align(Alignment.TopCenter).background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.65f), Color.Transparent))))
+        Box(Modifier.fillMaxWidth().fillMaxHeight(0.35f).align(Alignment.BottomCenter).background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.80f)))))
         Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(
-                    colorStops = arrayOf(
-                        0.0f to Color.Black.copy(alpha = 0.65f),
-                        0.12f to Color.Transparent,
-                        0.62f to Color.Transparent,
-                        1.0f to Color.Black.copy(alpha = 0.80f)
-                    )
-                )
-            )
-        )
+            Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(14.dp).size(44.dp).clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.48f))
+                .clickable(role = Role.Button, onClickLabel = if (muted) "Unmute" else "Mute") { muted = !muted },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(if (muted) Icons.Default.VolumeOff else Icons.Default.VolumeUp, contentDescription = if (muted) "Unmute" else "Mute", tint = Color.White, modifier = Modifier.size(22.dp))
+        }
 
         val paused = sessionState.currentVideoId == video.videoId && !sessionState.isPlaying &&
             !sessionState.isBuffering && sessionState.error == null && state is PlayerUiState.Ready
@@ -433,7 +431,7 @@ private fun ShortsActivePage(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    sessionState.error.orEmpty(),
+                    "This Short couldn’t play. Try again or choose another video.",
                     color = Color.White,
                     style = MaterialTheme.typography.bodyMedium,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -563,10 +561,6 @@ private fun ShortsActivePage(
             ShortsAction(Icons.Default.PlaylistAdd, "Save") { showPlaylistPicker = true }
             ShortsAction(Icons.Default.Share, "Share") { shareVideo(context, video.videoId) }
             ShortsAction(Icons.Default.Info, "Details") { onOpenVideo(video.videoId) }
-            ShortsAction(
-                if (muted) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
-                if (muted) "Unmute" else "Mute"
-            ) { muted = !muted }
             VideoMenuButton(
                 video.videoId, video.title ?: "Short video", video.thumbnailUrl,
                 modifier = Modifier.background(Color.Black.copy(alpha = 0.30f), CircleShape),
