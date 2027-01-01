@@ -299,6 +299,14 @@ class PlaybackSession(
         if (player.isPlaying) pause() else resume()
     }
 
+    /** Hide the video track while keeping audio playback active. */
+    fun setAudioOnly(enabled: Boolean) {
+        exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
+            .buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, enabled)
+            .build()
+    }
+
     /** Refreshes the active queue item and Android media-session metadata without restarting playback. */
     fun updateCurrentMetadata(videoId: String, title: String, thumbnailUrl: String?, channelName: String? = null) {
         val snapshot = queue.snapshot()
