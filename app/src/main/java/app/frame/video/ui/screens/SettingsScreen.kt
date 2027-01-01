@@ -483,17 +483,71 @@ fun SettingsScreen(
 @Composable
 private fun SettingsSection(title: String, searchQuery: String = "", content: @Composable () -> Unit) {
     if (searchQuery.isNotBlank() && !title.contains(searchQuery.trim(), ignoreCase = true)) return
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(
-            title,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(top = 4.dp)
-        )
-        Column(
-            Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) { content() }
+    var manuallyExpanded by remember(title) { mutableStateOf(false) }
+    val expanded = manuallyExpanded || searchQuery.isNotBlank()
+    val description = when (title) {
+        "Appearance" -> "Theme, colors, layout and region"
+        "Content" -> "Discovery region and content preferences"
+        "Playback" -> "Autoplay and automatic skipping"
+        "Community data" -> "Dislikes and community title data"
+        "Notifications" -> "New upload alerts"
+        "Feed" -> "Shorts, muted words and channel limits"
+        "Personalisation" -> "Local recommendations and interests"
+        "Playback source" -> "Provider and network settings"
+        "Your data" -> "Import, export and library controls"
+        "About & updates" -> "App version and GitHub updates"
+        else -> "FrameTube preferences"
+    }
+    val icon = when (title) {
+        "Appearance" -> androidx.compose.material.icons.Icons.Default.Palette
+        "Content" -> androidx.compose.material.icons.Icons.Default.Public
+        "Playback" -> androidx.compose.material.icons.Icons.Default.PlayCircle
+        "Community data" -> androidx.compose.material.icons.Icons.Default.Forum
+        "Notifications" -> androidx.compose.material.icons.Icons.Default.Notifications
+        "Feed" -> androidx.compose.material.icons.Icons.Default.Tune
+        "Personalisation" -> androidx.compose.material.icons.Icons.Default.Psychology
+        "Playback source" -> androidx.compose.material.icons.Icons.Default.Cloud
+        "Your data" -> androidx.compose.material.icons.Icons.Default.Storage
+        else -> androidx.compose.material.icons.Icons.Default.Info
+    }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            Modifier.fillMaxWidth()
+                .clickable { manuallyExpanded = !manuallyExpanded }
+                .padding(vertical = 5.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+        ) {
+            Surface(
+                modifier = Modifier.size(48.dp),
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.secondaryContainer
+            ) {
+                androidx.compose.material3.Icon(
+                    icon,
+                    contentDescription = null,
+                    modifier = Modifier.padding(12.dp),
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer
+                )
+            }
+            Column(
+                Modifier.weight(1f).padding(horizontal = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            androidx.compose.material3.Icon(
+                if (expanded) androidx.compose.material.icons.Icons.Default.ExpandLess else androidx.compose.material.icons.Icons.Default.ExpandMore,
+                contentDescription = if (expanded) "Collapse $title" else "Open $title",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        if (expanded) {
+            Column(
+                Modifier.fillMaxWidth().padding(start = 62.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) { content() }
+        }
     }
 }
 
