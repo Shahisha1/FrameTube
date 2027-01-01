@@ -493,6 +493,11 @@ class PlaybackSession(
     ) {
         userQueued.remove(entry.videoId)
         resetRecovery(entry.videoId)
+        // A newly loaded video returns to normal video playback after audio-only mode.
+        exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
+            .buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, false)
+            .build()
         val current = player.currentMediaItem
         // A freshly resolved address for the video already playing must not restart it.
         // After an error the player is idle, so a retry still loads the new address.
