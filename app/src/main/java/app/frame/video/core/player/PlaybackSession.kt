@@ -91,6 +91,7 @@ class PlaybackSession(
     private var recoveryAttempts = 0
     private var recoveryVideoId: String? = null
     private var autoplayEnabled = true
+    private var audioOnlyRequested = false
     private var sleepTimerJob: Job? = null
 
     private val listener = object : Player.Listener {
@@ -299,6 +300,15 @@ class PlaybackSession(
         if (player.isPlaying) pause() else resume()
     }
 
+    /** Hide the video track while keeping audio playback active. */
+    fun setAudioOnly(enabled: Boolean) {
+        audioOnlyRequested = enabled
+        exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
+            .buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, enabled)
+            .build()
+    }
+
     /** Refreshes the active queue item and Android media-session metadata without restarting playback. */
     fun updateCurrentMetadata(videoId: String, title: String, thumbnailUrl: String?, channelName: String? = null) {
         val snapshot = queue.snapshot()
@@ -485,6 +495,11 @@ class PlaybackSession(
     ) {
         userQueued.remove(entry.videoId)
         resetRecovery(entry.videoId)
+        // A newly loaded video returns to normal video playback after audio-only mode.
+        exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
+            .buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, audioOnlyRequested)
+            .build()
         val current = player.currentMediaItem
         // A freshly resolved address for the video already playing must not restart it.
         // After an error the player is idle, so a retry still loads the new address.

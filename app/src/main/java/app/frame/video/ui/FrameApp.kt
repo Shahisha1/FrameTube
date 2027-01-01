@@ -199,6 +199,7 @@ fun FrameApp(
         }
     }
     val openVideo: (String) -> Unit = { id ->
+        container.playbackSession.setAudioOnly(false)
         nav.navigate(Routes.player(id)) { launchSingleTop = true }
     }
     val openImport = {
@@ -217,7 +218,12 @@ fun FrameApp(
     val miniEntry = sessionState.queue.current?.takeIf { it.videoId == sessionState.currentVideoId }
     val showMiniPlayer = !isInPip && !isWatchDestination && !isShortsDestination && miniEntry != null
 
-    val videoActions = remember(container, discovery) { VideoActions(container.library, container.playbackSession, container.downloads, discovery::dismissRecommendation) }
+    val videoActions = remember(container, discovery) {
+        VideoActions(container.library, container.playbackSession, container.downloads, discovery::dismissRecommendation) { id ->
+            nav.navigate(Routes.player(id)) { launchSingleTop = true }
+            container.playbackSession.setAudioOnly(true)
+        }
+    }
     CompositionLocalProvider(LocalVideoActions provides videoActions) {
     Scaffold(
         containerColor = if (isShortsDestination) Color.Black else MaterialTheme.colorScheme.background,

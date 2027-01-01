@@ -8,6 +8,12 @@ import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,13 +27,19 @@ import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.QueuePlayNext
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.BookmarkAdd
+import androidx.compose.material.icons.filled.Headphones
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,7 +65,8 @@ class VideoActions(
     val library: LibraryRepository,
     val session: PlaybackSession,
     val downloads: DownloadStore,
-    val onNotInterested: (String) -> Unit = {}
+    val onNotInterested: (String) -> Unit = {},
+    val onPlayAsAudio: (String) -> Unit = {}
 )
 
 val LocalVideoActions = staticCompositionLocalOf<VideoActions?> { null }
@@ -117,50 +130,58 @@ fun VideoMenuEntries(
     val actions = LocalVideoActions.current ?: return
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
-    val entry = PlaybackQueueEntry(videoId, title, thumbnailUrl)
-    FrameMenuItem("Play next", Icons.Default.QueuePlayNext) {
-        onDismiss(); actions.session.addToQueue(entry, playNext = true); toast("Will play next")
+
+    VideoActionRow("Play as audio", Icons.Default.Headphones) {
+        onDismiss()
+        actions.onPlayAsAudio(videoId)
     }
-    FrameMenuItem("Add to queue", Icons.Default.AddToQueue) {
-        onDismiss(); actions.session.addToQueue(entry); toast("Added to queue")
-    }
-    FrameMenuItem("Save to Watch later", Icons.Default.BookmarkAdd) {
+    VideoActionRow("Save to Watch later", Icons.Default.BookmarkAdd) {
         onDismiss()
         scope.launch {
             try {
                 val added = actions.library.saveToWatchLater(videoId, title, thumbnailUrl)
-                toast(if (added) "Saved to Watch later" else "Already in Watch later")
+                Toast.makeText(context, if (added) "Saved to Watch later" else "Already in Watch later", Toast.LENGTH_SHORT).show()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                toast(error.message ?: "Could not save this video.")
+                Toast.makeText(context, error.message ?: "Could not save this video.", Toast.LENGTH_SHORT).show()
             }
         }
     }
-    FrameMenuItem("Not interested", Icons.Default.RemoveCircleOutline) {
+    VideoActionRow("Save to playlist", Icons.Default.PlaylistAdd) {
+        onDismiss()
+        onSaveToPlaylist()
+    }
+    VideoActionRow("Download", Icons.Default.Download) {
+        onDismiss()
+        scope.launch { startDownload(context, actions.downloads, videoId, title) }
+    }
+    VideoActionRow("Share", Icons.Default.Share) {
+        onDismiss()
+        shareVideo(context, videoId)
+    }
+    VideoActionRow("Not interested", Icons.Default.RemoveCircleOutline) {
         onDismiss()
         actions.onNotInterested(videoId)
-        toast("Removed from recommendations")
+        Toast.makeText(context, "Removed from recommendations", Toast.LENGTH_SHORT).show()
     }
-    FrameMenuItem("Save to playlist", Icons.Default.PlaylistAdd) { onDismiss(); onSaveToPlaylist() }
-    FrameMenuItem("Download", Icons.Default.Download) {
-        // Launch before dismissing so the menu's scope is still alive to start the work.
-        scope.launch {
-            startDownload(context, actions.downloads, videoId, title)
-            onDismiss()
-        }
-    }
-    FrameMenuItem("Share", Icons.Default.Share) { onDismiss(); shareVideo(context, videoId) }
-    FrameMenuItem("Copy link", Icons.Default.ContentCopy) {
-        onDismiss()
-        context.getSystemService(ClipboardManager::class.java)
-            .setPrimaryClip(ClipData.newPlainText("Video link", "https://www.youtube.com/watch?v=$videoId"))
-        toast("Link copied")
+}
+
+@Composable
+private fun VideoActionRow(label: String, icon: ImageVector, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 24.dp, vertical = 15.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(24.dp))
+        Text(label, modifier = Modifier.padding(start = 20.dp), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
     }
 }
 
 /** Three-dot button with the full video menu. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VideoMenuButton(
     videoId: String,
@@ -172,12 +193,30 @@ fun VideoMenuButton(
     val actions = LocalVideoActions.current ?: return
     var expanded by remember { mutableStateOf(false) }
     var showPlaylists by remember { mutableStateOf(false) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     Box {
         IconButton(onClick = { expanded = true }, modifier = modifier.size(40.dp)) {
             Icon(Icons.Default.MoreVert, contentDescription = "Video options", tint = tint)
         }
-        FrameMenu(expanded, { expanded = false }) {
-            VideoMenuEntries(videoId, title, thumbnailUrl, { expanded = false }) { showPlaylists = true }
+    }
+    if (expanded) {
+        ModalBottomSheet(
+            onDismissRequest = { expanded = false },
+            sheetState = sheetState,
+            shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            dragHandle = {
+                Surface(
+                    modifier = Modifier.padding(top = 12.dp, bottom = 8.dp).size(width = 36.dp, height = 4.dp),
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                ) {}
+            }
+        ) {
+            Column(Modifier.fillMaxWidth().padding(bottom = 20.dp)) {
+                VideoMenuEntries(videoId, title, thumbnailUrl, { expanded = false }) { showPlaylists = true }
+            }
         }
     }
     if (showPlaylists) {

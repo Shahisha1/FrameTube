@@ -22,6 +22,19 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.Forum
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
@@ -34,6 +47,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import app.frame.video.BuildConfig
+import app.frame.video.update.FrameUpdater
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -111,12 +129,24 @@ fun SettingsScreen(
         ) notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         else onSetSubscriptionNotificationsEnabled(true)
     }
+    var searchQuery by remember { mutableStateOf("") }
+    val updateState by FrameUpdater.state.collectAsState()
+    val updateScope = rememberCoroutineScope()
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(22.dp)
     ) {
-        SettingsSection("Appearance") {
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            shape = CircleShape,
+            placeholder = { Text("Search settings") },
+            leadingIcon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Default.Search, contentDescription = null) }
+        )
+        SettingsSection("Appearance", searchQuery) {
             Text("Theme", style = MaterialTheme.typography.titleSmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FrameFilterChip("System", selected = themeMode == "system", onClick = { onSetThemeMode("system") })
@@ -149,7 +179,7 @@ fun SettingsScreen(
             }
         }
 
-        SettingsSection("Content") {
+        SettingsSection("Content", searchQuery) {
             val countries = listOf("NP" to "Nepal", "IN" to "India", "BD" to "Bangladesh", "US" to "United States", "GB" to "United Kingdom", "AU" to "Australia", "CA" to "Canada", "JP" to "Japan", "KR" to "South Korea", "DE" to "Germany", "FR" to "France", "BR" to "Brazil", "ID" to "Indonesia", "PH" to "Philippines", "LK" to "Sri Lanka", "PK" to "Pakistan")
             val selectedName = countries.firstOrNull { it.first == contentCountry }?.second ?: contentCountry
             SettingRow(
@@ -158,7 +188,7 @@ fun SettingsScreen(
             ) { showCountryPicker = true }
         }
 
-        SettingsSection("Playback") {
+        SettingsSection("Playback", searchQuery) {
             SettingSwitch(
                 "Autoplay next video",
                 "Continue to the next recommended video when the current one ends.",
@@ -193,7 +223,7 @@ fun SettingsScreen(
             Text("Segment timing is community-submitted and may be inaccurate.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
-        SettingsSection("Community data") {
+        SettingsSection("Community data", searchQuery) {
             SettingSwitch(
                 "DeArrow titles",
                 "Replace clickbait titles with community-submitted ones when available.",
@@ -212,7 +242,7 @@ fun SettingsScreen(
             Text("Community data may be missing or inaccurate; playback is never blocked when these services are unavailable.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
 
-        SettingsSection("Notifications") {
+        SettingsSection("Notifications", searchQuery) {
             SettingSwitch(
                 "New upload notifications",
                 "Check subscribed channels about every 12 hours. The first check quietly saves a baseline; only later uploads trigger alerts.",
@@ -226,7 +256,7 @@ fun SettingsScreen(
             )
         }
 
-        SettingsSection("Feed") {
+        SettingsSection("Feed", searchQuery) {
             SettingSwitch(
                 "Hide Shorts",
                 "Hide channel uploads that are one minute or shorter when duration is available.",
@@ -265,7 +295,7 @@ fun SettingsScreen(
             }
         }
 
-        SettingsSection("Personalisation") {
+        SettingsSection("Personalisation", searchQuery) {
             SettingSwitch(
                 "Personalised Home feed",
                 "Use your watch history, searches and liked videos to rank a generic video pool. Interests stay on this device.",
@@ -297,7 +327,7 @@ fun SettingsScreen(
             )
         }
 
-        SettingsSection("Playback source") {
+        SettingsSection("Playback source", searchQuery) {
             Text("Piped", style = MaterialTheme.typography.titleMedium)
             Text("Use a Piped server you choose as an alternate playback source. Off by default.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedTextField(
@@ -319,7 +349,7 @@ fun SettingsScreen(
             }
         }
 
-        SettingsSection("Your data") {
+        SettingsSection("Your data", searchQuery) {
             SettingRow(
                 "Import Google Takeout", "Review an archive before anything is saved.",
                 "Open", MaterialTheme.colorScheme.primary, onImport
@@ -329,6 +359,47 @@ fun SettingsScreen(
                 "Delete library data", "Subscriptions, playlists, history and import reports.",
                 "Delete", MaterialTheme.colorScheme.error
             ) { showDelete = true }
+        }
+
+        SettingsSection("About & updates", searchQuery) {
+            Text("FrameTube", style = MaterialTheme.typography.titleLarge)
+            Text("Installed version · ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodyMedium)
+            Text(
+                updateState.error ?: updateState.message ?: "Check GitHub for the latest stable release.",
+                style = MaterialTheme.typography.bodySmall,
+                color = if (updateState.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (updateState.updateAvailable) {
+                Text("Version ${updateState.latestVersion} is ready.", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+            }
+            if (updateState.downloading) {
+                androidx.compose.material3.LinearProgressIndicator(
+                    progress = { updateState.progress / 100f },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text("Downloading update · ${updateState.progress}%", style = MaterialTheme.typography.bodySmall)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(
+                    onClick = { updateScope.launch { FrameUpdater.checkForUpdates(force = true) } },
+                    enabled = !updateState.checking && !updateState.downloading,
+                    modifier = Modifier.weight(1f),
+                    shape = CircleShape
+                ) { Text(if (updateState.checking) "Checking…" else "Check for updates") }
+                if (updateState.updateAvailable) {
+                    Button(
+                        onClick = { updateScope.launch { runCatching { FrameUpdater.downloadAndInstall(context) } } },
+                        enabled = !updateState.downloading,
+                        modifier = Modifier.weight(1f),
+                        shape = CircleShape
+                    ) { Text(if (updateState.downloading) "Downloading…" else "Download & install") }
+                }
+            }
+            Text(
+                "Updates come from GitHub Releases. FrameTube checks the APK package and signing key before opening Android's installer. Android still asks you to confirm installation.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
         Text("FrameTube · Independent video client", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = androidx.compose.ui.Modifier.padding(start = 4.dp, top = 4.dp, bottom = 12.dp))
     }
@@ -423,18 +494,73 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun SettingsSection(title: String, content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(
-            title,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(top = 4.dp)
-        )
-        Column(
-            Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) { content() }
+private fun SettingsSection(title: String, searchQuery: String = "", content: @Composable () -> Unit) {
+    if (searchQuery.isNotBlank() && !title.contains(searchQuery.trim(), ignoreCase = true)) return
+    var manuallyExpanded by remember(title) { mutableStateOf(false) }
+    val expanded = manuallyExpanded || searchQuery.isNotBlank()
+    val description = when (title) {
+        "Appearance" -> "Theme, colors, layout and region"
+        "Content" -> "Discovery region and content preferences"
+        "Playback" -> "Autoplay and automatic skipping"
+        "Community data" -> "Dislikes and community title data"
+        "Notifications" -> "New upload alerts"
+        "Feed" -> "Shorts, muted words and channel limits"
+        "Personalisation" -> "Local recommendations and interests"
+        "Playback source" -> "Provider and network settings"
+        "Your data" -> "Import, export and library controls"
+        "About & updates" -> "App version and GitHub updates"
+        else -> "FrameTube preferences"
+    }
+    val icon = when (title) {
+        "Appearance" -> androidx.compose.material.icons.Icons.Default.Palette
+        "Content" -> androidx.compose.material.icons.Icons.Default.Public
+        "Playback" -> androidx.compose.material.icons.Icons.Default.PlayCircle
+        "Community data" -> androidx.compose.material.icons.Icons.Default.Forum
+        "Notifications" -> androidx.compose.material.icons.Icons.Default.Notifications
+        "Feed" -> androidx.compose.material.icons.Icons.Default.Tune
+        "Personalisation" -> androidx.compose.material.icons.Icons.Default.Psychology
+        "Playback source" -> androidx.compose.material.icons.Icons.Default.Cloud
+        "Your data" -> androidx.compose.material.icons.Icons.Default.Storage
+        else -> androidx.compose.material.icons.Icons.Default.Info
+    }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            Modifier.fillMaxWidth()
+                .clickable { manuallyExpanded = !manuallyExpanded }
+                .padding(vertical = 5.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+        ) {
+            Surface(
+                modifier = Modifier.size(48.dp),
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.secondaryContainer
+            ) {
+                androidx.compose.material3.Icon(
+                    icon,
+                    contentDescription = null,
+                    modifier = Modifier.padding(12.dp),
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer
+                )
+            }
+            Column(
+                Modifier.weight(1f).padding(horizontal = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            androidx.compose.material3.Icon(
+                if (expanded) androidx.compose.material.icons.Icons.Default.ExpandLess else androidx.compose.material.icons.Icons.Default.ExpandMore,
+                contentDescription = if (expanded) "Collapse $title" else "Open $title",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        if (expanded) {
+            Column(
+                Modifier.fillMaxWidth().padding(start = 62.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) { content() }
+        }
     }
 }
 
