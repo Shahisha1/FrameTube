@@ -206,6 +206,7 @@ interface LibraryDao {
     @Query("SELECT COUNT(*) FROM channels") fun countChannels(): Flow<Int>
     @Query("SELECT COUNT(*) FROM playlists") fun countPlaylists(): Flow<Int>
     @Query("SELECT COUNT(DISTINCT videoId) FROM watch_history") fun countWatched(): Flow<Int>
+    @Query("SELECT COUNT(*) FROM likes") fun countLikes(): Flow<Int>
 
     @Query("DELETE FROM watch_history WHERE videoId = :videoId")
     suspend fun deleteWatchHistoryEntry(videoId: String)

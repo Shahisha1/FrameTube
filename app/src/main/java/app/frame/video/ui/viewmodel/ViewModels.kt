@@ -23,7 +23,7 @@ import app.frame.video.data.local.VideoEntity
 import app.frame.video.data.local.ChannelEntity
 import app.frame.video.data.local.SearchHistoryEntity
 import app.frame.video.data.local.PlaylistEntity
-import app.frame.video.domain.ContinueItem
+import app.frame.video.domain.ContinueCard
 import app.frame.video.domain.LibraryCounts
 import app.frame.video.domain.LibraryRepository
 import app.frame.video.domain.PlaybackProgress
@@ -72,7 +72,7 @@ class LibraryViewModel(private val repo: LibraryRepository) : ViewModel() {
         repo.observeCounts().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryCounts())
     val recent: StateFlow<List<VideoEntity>> =
         repo.observeRecentHistory(10).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-    val continueWatching: StateFlow<List<ContinueItem>> =
+    val continueWatching: StateFlow<List<ContinueCard>> =
         repo.observeRecentHistoryEntries(40)
             .map { entries ->
                 if (entries.isEmpty()) {
@@ -80,7 +80,14 @@ class LibraryViewModel(private val repo: LibraryRepository) : ViewModel() {
                 } else {
                     try {
                         val videos = repo.getVideos(entries.map { it.videoId }.distinct())
-                        app.frame.video.domain.continueWatching(entries, videos.associateBy { it.id }, limit = 10)
+                        val byId = videos.associateBy { it.id }
+                        app.frame.video.domain.continueWatching(entries, byId, limit = 10).mapNotNull { item ->
+                            val video = byId[item.videoId] ?: return@mapNotNull null
+                            val title = video.title.takeIf { it.isNotBlank() && it != video.id } ?: "Untitled video"
+                            val thumbnail = video.thumbnailUrl?.takeIf { it.isNotBlank() }
+                                ?: "https://i.ytimg.com/vi/${video.id}/hqdefault.jpg"
+                            ContinueCard(item.videoId, title, thumbnail, item.progress)
+                        }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: Exception) {

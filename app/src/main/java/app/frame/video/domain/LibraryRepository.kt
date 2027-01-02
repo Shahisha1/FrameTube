@@ -8,7 +8,7 @@ import app.frame.video.data.local.VideoEntity
 import app.frame.video.data.local.WatchHistoryEntity
 import kotlinx.coroutines.flow.Flow
 
-data class LibraryCounts(val videos: Int = 0, val channels: Int = 0, val playlists: Int = 0, val watched: Int = 0) {
+data class LibraryCounts(val videos: Int = 0, val channels: Int = 0, val playlists: Int = 0, val watched: Int = 0, val liked: Int = 0) {
     val isEmpty get() = videos == 0 && channels == 0 && playlists == 0 && watched == 0
 }
 
@@ -39,6 +39,7 @@ interface LibraryRepository {
     suspend fun deleteHistoryEntry(videoId: String)
     suspend fun clearHistory()
     fun observeCounts(): Flow<LibraryCounts>
+    fun observeLikedCount(): Flow<Int>
     suspend fun getVideo(id: String): VideoEntity?
     fun observeIsLiked(videoId: String): Flow<Boolean>
     suspend fun setLiked(videoId: String, liked: Boolean)

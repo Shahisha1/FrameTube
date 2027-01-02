@@ -9,16 +9,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,45 +26,61 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.frame.video.domain.provider.VideoMetadataResult
+import app.frame.video.ui.theme.frameColors
 
 /** Title, metadata and an expandable description on the watch page. */
 @Composable
 fun WatchHeader(
-    title: String,
+    title: String?,
     metadataLine: String?,
-    description: String?
+    description: String?,
+    loading: Boolean = false,
+    trailing: (@Composable () -> Unit)? = null
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        Text(
-            title,
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold
-        )
-        if (!metadataLine.isNullOrBlank()) {
-            Text(
-                metadataLine,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+    val colors = frameColors
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (loading || title == null) {
+                    FrameSkeleton(Modifier.fillMaxWidth(0.55f).height(20.dp))
+                    FrameSkeleton(Modifier.width(132.dp).height(12.dp))
+                } else {
+                    Text(
+                        decodeHtmlEntities(title),
+                        color = colors.fg,
+                        fontSize = 18.sp,
+                        lineHeight = 23.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (!metadataLine.isNullOrBlank()) {
+                        Text(
+                            metadataLine,
+                            color = colors.dim,
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp
+                        )
+                    }
+                }
+            }
+            trailing?.invoke()
         }
-        val cleanDescription = description?.trim().orEmpty()
+        val cleanDescription = decodeHtmlEntities(description)
         if (cleanDescription.isNotEmpty()) {
             var expanded by remember(cleanDescription) { mutableStateOf(false) }
             var hasOverflow by remember(cleanDescription) { mutableStateOf(false) }
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow
-            ) {
-                Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 2.dp)) {
+            FrameCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
                     Text(
                         cleanDescription,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = colors.dim,
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp,
                         maxLines = if (expanded) Int.MAX_VALUE else 3,
                         overflow = TextOverflow.Ellipsis,
                         onTextLayout = { result ->
@@ -74,12 +88,15 @@ fun WatchHeader(
                         }
                     )
                     if (expanded || hasOverflow) {
-                        TextButton(
-                            onClick = { expanded = !expanded },
-                            modifier = Modifier.padding(top = 0.dp)
-                        ) {
-                            Text(if (expanded) "Show less" else "Show more")
-                        }
+                        Text(
+                            if (expanded) "Show less" else "Show more",
+                            color = colors.accentText,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(top = 6.dp)
+                                .clickable(role = Role.Button) { expanded = !expanded }
+                                .padding(vertical = 4.dp)
+                        )
                     }
                 }
             }
@@ -93,24 +110,25 @@ fun RelatedVideoRow(
     video: VideoMetadataResult,
     onClick: () -> Unit
 ) {
+    val colors = frameColors
     Row(
         Modifier.fillMaxWidth().clickable(onClickLabel = "Play related video", onClick = onClick)
-            .padding(vertical = 7.dp),
+            .padding(vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.Top
     ) {
         Box(
             Modifier.width(150.dp).aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .clip(RoundedCornerShape(12.dp))
+                .background(colors.skeleton)
         ) {
             if (!video.thumbnailUrl.isNullOrBlank()) {
-                VideoThumbnail(video.thumbnailUrl, Modifier.fillMaxSize())
+                VideoThumbnail(video.thumbnailUrl, Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)))
             } else {
                 Icon(
                     Icons.Default.PlayArrow,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = colors.dim,
                     modifier = Modifier.align(Alignment.Center)
                 )
             }
@@ -122,28 +140,31 @@ fun RelatedVideoRow(
                 }
                 Text(
                     label,
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp)
-                        .background(Color.Black.copy(alpha = 0.8f), RoundedCornerShape(7.dp))
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(5.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color.Black.copy(alpha = 0.8f))
+                        .padding(horizontal = 5.dp, vertical = 2.dp),
                     color = Color.White,
-                    style = MaterialTheme.typography.labelSmall,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold
                 )
             }
         }
         Column(Modifier.weight(1f).padding(top = 1.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
-                video.title?.takeIf { it.isNotBlank() } ?: "Untitled video",
-                style = MaterialTheme.typography.bodyMedium,
+                decodeHtmlEntities(video.title).ifBlank { "Untitled video" },
+                color = colors.fg,
+                fontSize = 14.sp,
+                lineHeight = 18.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             video.channelName?.takeIf { it.isNotBlank() }?.let { channel ->
                 Text(
-                    channel,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    decodeHtmlEntities(channel),
+                    color = colors.dim,
+                    fontSize = 12.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -155,14 +176,14 @@ fun RelatedVideoRow(
             if (meta.isNotBlank()) {
                 Text(
                     meta,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = colors.dim,
+                    fontSize = 12.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
         }
-        VideoMenuButton(video.videoId, video.title ?: "Untitled video", video.thumbnailUrl)
+        VideoMenuButton(video.videoId, video.title ?: "Untitled video", video.thumbnailUrl, tint = colors.dim)
     }
 }
 

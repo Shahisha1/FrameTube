@@ -11,6 +11,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -65,16 +66,24 @@ class MainActivity : ComponentActivity() {
         requestNotificationPermissionOnce()
         val container = (application as FrameApplication).container
         setContent {
-            val saved by container.preferences.darkMode.collectAsStateWithLifecycle(initialValue = null)
-            val dynamicColor by container.preferences.dynamicColor.collectAsStateWithLifecycle(initialValue = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+            val themeMode by container.preferences.themeMode.collectAsStateWithLifecycle(initialValue = "auto")
+            val dynamicColor by container.preferences.dynamicColor.collectAsStateWithLifecycle(initialValue = false)
             val accentPalette by container.preferences.accentPalette.collectAsStateWithLifecycle(initialValue = "red")
-            val dark = saved ?: true
-            FrameTheme(darkTheme = dark, dynamicColor = dynamicColor, accentPalette = accentPalette) {
+            val photoHue by container.preferences.profilePhotoHue.collectAsStateWithLifecycle(initialValue = null)
+            val systemDark = isSystemInDarkTheme()
+            val dark = themeMode == "dark" || (themeMode == "auto" && systemDark)
+            FrameTheme(
+                darkTheme = dark,
+                dynamicColor = dynamicColor,
+                accentPalette = accentPalette,
+                photoHue = photoHue
+            ) {
                 FrameApp(
                     container = container,
                     darkTheme = dark,
+                    themeMode = themeMode,
                     dynamicColor = dynamicColor,
-                    onToggleTheme = { enabled -> lifecycleScope.launch { container.preferences.setDarkMode(enabled) } },
+                    onSetThemeMode = { mode -> lifecycleScope.launch { container.preferences.setThemeMode(mode) } },
                     onToggleDynamicColor = { enabled -> lifecycleScope.launch { container.preferences.setDynamicColor(enabled) } },
                     isInPip = pipActive,
                     onEnterPip = { enterPip() },

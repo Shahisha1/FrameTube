@@ -104,7 +104,19 @@ class PlaybackSession(
             _state.value = _state.value.copy(
                 isPlaying = false,
                 isBuffering = false,
-                error = "Playback stopped (${error.errorCodeName}). Check your connection and try again."
+                error = when (error.errorCode) {
+                    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+                    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
+                    PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
+                    PlaybackException.ERROR_CODE_IO_NO_PERMISSION ->
+                        "Check your internet connection and try again."
+                    PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+                    PlaybackException.ERROR_CODE_DECODING_FAILED,
+                    PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
+                    PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES ->
+                        "This video couldn't be played on this device. Try again or choose another video."
+                    else -> "Playback stopped unexpectedly. Try again."
+                }
             )
         }
     }
@@ -423,7 +435,7 @@ class PlaybackSession(
                         currentTitle = entry.title,
                         isPlaying = false,
                         isBuffering = false,
-                        error = error.message ?: "Playback stopped. Check your connection and try again.",
+                        error = "Playback couldn't start. Check your connection and try again.",
                         queue = queue.snapshot()
                     )
                 }
