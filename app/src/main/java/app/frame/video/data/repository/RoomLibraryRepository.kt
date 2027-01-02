@@ -65,8 +65,9 @@ class RoomLibraryRepository(private val dao: LibraryDao) : LibraryRepository {
     override suspend fun deleteHistoryEntry(videoId: String) = dao.deleteWatchHistoryEntry(videoId)
     override suspend fun clearHistory() = dao.deleteWatchHistory()
     override fun observeCounts() = combine(
-        dao.countVideos(), dao.countChannels(), dao.countPlaylists(), dao.countWatched()
-    ) { v, c, p, w -> LibraryCounts(v, c, p, w) }
+        dao.countVideos(), dao.countChannels(), dao.countPlaylists(), dao.countWatched(), dao.countLikes()
+    ) { v, c, p, w, l -> LibraryCounts(videos = v, channels = c, playlists = p, watched = w, liked = l) }
+    override fun observeLikedCount() = dao.countLikes()
     override suspend fun getVideo(id: String) = dao.getVideo(id)
     override fun observeIsLiked(videoId: String) = dao.observeIsLiked(videoId)
     override fun observeLikedVideos() = dao.observeLikedVideos()

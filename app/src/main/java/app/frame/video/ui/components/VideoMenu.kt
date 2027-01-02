@@ -57,6 +57,7 @@ import app.frame.video.core.player.PlaybackSession
 import app.frame.video.data.download.DownloadStore
 import app.frame.video.domain.LibraryRepository
 import app.frame.video.domain.playback.PlaybackQueueEntry
+import app.frame.video.ui.theme.frameColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -74,26 +75,28 @@ val LocalVideoActions = staticCompositionLocalOf<VideoActions?> { null }
 /** The one dropdown style used across the app. */
 @Composable
 fun FrameMenu(expanded: Boolean, onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val c = frameColors
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
         modifier = Modifier.width(232.dp),
         offset = DpOffset(0.dp, 6.dp),
-        shape = RoundedCornerShape(20.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(18.dp),
+        containerColor = c.card,
         tonalElevation = 0.dp,
         shadowElevation = 8.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+        border = BorderStroke(1.dp, c.line),
         content = content
     )
 }
 
 @Composable
 fun FrameMenuItem(label: String, icon: ImageVector, onClick: () -> Unit) {
+    val c = frameColors
     DropdownMenuItem(
-        text = { Text(label, style = MaterialTheme.typography.bodyLarge) },
+        text = { Text(label, color = c.fg, style = MaterialTheme.typography.bodyMedium) },
         leadingIcon = {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
+            Icon(icon, contentDescription = null, tint = c.dim, modifier = Modifier.size(22.dp))
         },
         onClick = onClick
     )

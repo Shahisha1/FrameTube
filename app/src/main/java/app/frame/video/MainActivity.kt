@@ -11,20 +11,19 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.lifecycleScope
-import app.frame.video.ui.FrameApp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import app.frame.video.ui.FrameApp
 import app.frame.video.update.FrameUpdater
 import app.frame.video.ui.theme.FrameTheme
 import kotlinx.coroutines.launch
@@ -75,25 +74,29 @@ class MainActivity : ComponentActivity() {
         val container = (application as FrameApplication).container
         lifecycleScope.launch { FrameUpdater.checkForUpdates() }
         setContent {
-            val saved by container.preferences.darkMode.collectAsStateWithLifecycle(initialValue = null)
-            val dynamicColor by container.preferences.dynamicColor.collectAsStateWithLifecycle(initialValue = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+            val themeMode by container.preferences.themeMode.collectAsStateWithLifecycle(initialValue = "auto")
+            val dynamicColor by container.preferences.dynamicColor.collectAsStateWithLifecycle(initialValue = false)
             val accentPalette by container.preferences.accentPalette.collectAsStateWithLifecycle(initialValue = "red")
-            val dark = saved ?: isSystemInDarkTheme()
-            val themeMode = saved?.let { if (it) "dark" else "light" } ?: "system"
-            val updateState by FrameUpdater.state.collectAsState()
+            val photoHue by container.preferences.profilePhotoHue.collectAsStateWithLifecycle(initialValue = null)
+            val systemDark = isSystemInDarkTheme()
+            val dark = themeMode == "dark" || (themeMode == "auto" && systemDark)
+            val updateState by FrameUpdater.state.collectAsStateWithLifecycle()
             var showUpdateDialog by remember { mutableStateOf(false) }
             LaunchedEffect(updateState.latestVersion, updateState.updateAvailable) {
                 if (updateState.updateAvailable) showUpdateDialog = true
             }
-            FrameTheme(darkTheme = dark, dynamicColor = dynamicColor, accentPalette = accentPalette) {
+            FrameTheme(
+                darkTheme = dark,
+                dynamicColor = dynamicColor,
+                accentPalette = accentPalette,
+                photoHue = photoHue
+            ) {
                 FrameApp(
                     container = container,
                     darkTheme = dark,
                     themeMode = themeMode,
                     dynamicColor = dynamicColor,
-                    onSetThemeMode = { mode -> lifecycleScope.launch {
-                        container.preferences.setDarkMode(when (mode) { "dark" -> true; "light" -> false; else -> null })
-                    } },
+                    onSetThemeMode = { mode -> lifecycleScope.launch { container.preferences.setThemeMode(mode) } },
                     onToggleDynamicColor = { enabled -> lifecycleScope.launch { container.preferences.setDynamicColor(enabled) } },
                     isInPip = pipActive,
                     onEnterPip = { enterPip() },

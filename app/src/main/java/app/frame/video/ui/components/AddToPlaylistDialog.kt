@@ -4,22 +4,19 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -30,10 +27,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.frame.video.data.local.PlaylistEntity
 import app.frame.video.domain.LibraryRepository
+import app.frame.video.ui.theme.frameColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -51,6 +51,7 @@ fun AddToPlaylistDialog(
     repository: LibraryRepository,
     onDismiss: () -> Unit
 ) {
+    val colors = frameColors
     val playlists by remember { repository.observePlaylists() }
         .collectAsStateWithLifecycle(initialValue = emptyList())
     val memberPlaylistIds by remember(videoId) { repository.observePlaylistIdsForVideo(videoId) }
@@ -76,15 +77,19 @@ fun AddToPlaylistDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Default.PlaylistAdd, contentDescription = null) },
-        title = { Text("Save to playlist") },
+        containerColor = colors.card,
+        titleContentColor = colors.fg,
+        textContentColor = colors.fg,
+        icon = { Icon(Icons.Default.PlaylistAdd, contentDescription = null, tint = colors.accentText) },
+        title = { Text("Save to playlist", fontSize = 19.sp) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (playlists.isEmpty()) {
                     Text(
                         "No playlists yet. Create one to start collecting videos.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = colors.dim,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp
                     )
                 } else {
                     LazyColumn(Modifier.fillMaxWidth().heightIn(max = 240.dp)) {
@@ -101,8 +106,16 @@ fun AddToPlaylistDialog(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Checkbox(checked = checked, onCheckedChange = null)
-                                Text(playlist.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2)
+                                Checkbox(
+                                    checked = checked,
+                                    onCheckedChange = null,
+                                    colors = CheckboxDefaults.colors(
+                                        checkedColor = colors.accent,
+                                        checkmarkColor = Color.White,
+                                        uncheckedColor = colors.dim
+                                    )
+                                )
+                                Text(playlist.title, color = colors.fg, fontSize = 15.sp, maxLines = 2)
                             }
                         }
                     }
@@ -113,15 +126,29 @@ fun AddToPlaylistDialog(
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     label = { Text("New playlist") },
-                    enabled = !creating
+                    enabled = !creating,
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = colors.bg,
+                        unfocusedContainerColor = colors.bg,
+                        focusedBorderColor = colors.accent,
+                        unfocusedBorderColor = colors.line,
+                        focusedTextColor = colors.fg,
+                        unfocusedTextColor = colors.fg,
+                        focusedLabelColor = colors.accentText,
+                        unfocusedLabelColor = colors.dim,
+                        cursorColor = colors.accent
+                    )
                 )
-                OutlinedButton(
+                FrameButton(
+                    text = if (creating) "Creating…" else "Create and add",
                     onClick = {
                         val cleanName = newName.trim()
                         if (cleanName.isBlank()) {
                             error = "Playlist name cannot be empty."
-                            return@OutlinedButton
+                            return@FrameButton
                         }
+                        if (creating) return@FrameButton
                         scope.launch {
                             creating = true
                             error = null
@@ -142,16 +169,14 @@ fun AddToPlaylistDialog(
                     },
                     enabled = !creating && newName.isNotBlank(),
                     modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text(if (creating) "Creating…" else "Create and add")
-                }
+                )
                 error?.let {
-                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    Text(it, color = colors.accentText, fontSize = 12.sp)
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } }
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Done", color = colors.accentText) }
+        }
     )
 }

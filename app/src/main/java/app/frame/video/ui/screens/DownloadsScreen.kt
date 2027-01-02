@@ -1,6 +1,7 @@
 package app.frame.video.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,22 +12,21 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -37,19 +37,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.frame.video.data.download.DownloadItem
 import app.frame.video.data.download.DownloadStatus
-import app.frame.video.ui.components.startDownload
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
-import androidx.compose.ui.platform.LocalContext
 import app.frame.video.data.download.DownloadStore
+import app.frame.video.ui.components.AccentHeader
+import app.frame.video.ui.components.EmptyState
+import app.frame.video.ui.components.FrameCard
+import app.frame.video.ui.components.startDownload
+import app.frame.video.ui.theme.frameColors
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -58,7 +61,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-fun DownloadsScreen(store: DownloadStore, onPlay: (String) -> Unit) {
+fun DownloadsScreen(store: DownloadStore, onPlay: (String) -> Unit, onBack: () -> Unit) {
+    val colors = frameColors
     var downloads by remember { mutableStateOf<List<DownloadItem>>(emptyList()) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -69,34 +73,29 @@ fun DownloadsScreen(store: DownloadStore, onPlay: (String) -> Unit) {
             delay(1_000)
         }
     }
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
+    Column(Modifier.fillMaxSize().background(colors.bg)) {
+        AccentHeader("Downloads", onBack)
         if (downloads.isEmpty()) {
-            item {
-                Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 56.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text("Nothing here yet", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        "Use Download on any video to keep an offline copy here.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodyMedium,
-                        textAlign = TextAlign.Center
+            EmptyState(
+                title = "Nothing here yet",
+                hint = "Use Download on any video to save it for offline playback. Downloads stay inside FrameTube and out of your gallery.",
+                actionLabel = "Browse videos",
+                onAction = onBack
+            )
+        } else {
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(downloads, key = { it.videoId }) { item ->
+                    DownloadRow(
+                        item = item,
+                        onPlay = onPlay,
+                        onRetry = { scope.launch { startDownload(context, store, item.videoId, item.title) } },
+                        onRemove = { pendingRemove = item }
                     )
                 }
-            }
-        } else {
-            items(downloads, key = { it.videoId }) { item ->
-                DownloadRow(
-                    item, onPlay,
-                    onRetry = { scope.launch { startDownload(context, store, item.videoId, item.title) } },
-                    onRemove = { pendingRemove = item }
-                )
             }
         }
     }
@@ -112,7 +111,7 @@ fun DownloadsScreen(store: DownloadStore, onPlay: (String) -> Unit) {
                         withContext(Dispatchers.IO) { store.remove(item.videoId) }
                         downloads = withContext(Dispatchers.IO) { store.list() }
                     }
-                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                }) { Text("Delete", color = androidx.compose.material3.MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { pendingRemove = null }) { Text("Cancel") } }
         )
@@ -121,72 +120,83 @@ fun DownloadsScreen(store: DownloadStore, onPlay: (String) -> Unit) {
 
 @Composable
 private fun DownloadRow(item: DownloadItem, onPlay: (String) -> Unit, onRetry: () -> Unit, onRemove: () -> Unit) {
+    val colors = frameColors
     val status = when (item.status) {
         DownloadStatus.DONE -> "Available offline · ${item.downloadedBytes / 1_048_576} MB"
         DownloadStatus.RUNNING -> "Downloading"
         DownloadStatus.QUEUED -> "Waiting"
         DownloadStatus.FAILED -> item.error ?: "Download failed"
     }
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 7.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.Top
-    ) {
-        Box(
-            Modifier.size(128.dp, 72.dp).clip(RoundedCornerShape(8.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-            contentAlignment = Alignment.Center
+    FrameCard(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().padding(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.Top
         ) {
-            AsyncImage(
-                model = "https://i.ytimg.com/vi/${item.videoId}/hqdefault.jpg",
-                contentDescription = item.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                item.title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                status,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (item.complete) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (item.status == DownloadStatus.RUNNING || item.status == DownloadStatus.QUEUED) {
-                LinearProgressIndicator(
-                    progress = { item.progress },
-                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp).clip(CircleShape),
-                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+            Box(
+                Modifier.size(128.dp, 72.dp).clip(RoundedCornerShape(8.dp)).background(colors.skeleton),
+                contentAlignment = Alignment.Center
+            ) {
+                AsyncImage(
+                    model = "https://i.ytimg.com/vi/${item.videoId}/hqdefault.jpg",
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            Column(Modifier.weight(1f).padding(top = 2.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    item.title,
+                    color = colors.fg,
+                    fontSize = 15.sp,
+                    lineHeight = 19.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    if (item.totalBytes > 0) "${item.downloadedBytes / 1_048_576} / ${item.totalBytes / 1_048_576} MB"
-                    else "${item.downloadedBytes / 1_048_576} MB downloaded",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    status,
+                    color = if (item.complete) colors.accentText else colors.dim,
+                    fontSize = 12.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
-            }
-            if (item.complete) {
-                TextButton(onClick = { onPlay(item.videoId) }, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)) {
-                    Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text("Play offline", modifier = Modifier.padding(start = 4.dp))
+                if (item.status == DownloadStatus.RUNNING || item.status == DownloadStatus.QUEUED) {
+                    LinearProgressIndicator(
+                        progress = { item.progress },
+                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp).clip(CircleShape),
+                        trackColor = colors.skeleton
+                    )
+                    Text(
+                        if (item.totalBytes > 0) "${item.downloadedBytes / 1_048_576} / ${item.totalBytes / 1_048_576} MB"
+                        else "${item.downloadedBytes / 1_048_576} MB downloaded",
+                        color = colors.dim,
+                        fontSize = 11.sp
+                    )
+                }
+                if (item.complete) {
+                    Row(
+                        Modifier.padding(top = 4.dp).height(34.dp).clip(RoundedCornerShape(17.dp))
+                            .background(colors.soft)
+                            .clickable(role = Role.Button) { onPlay(item.videoId) }
+                            .padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(Icons.Default.PlayArrow, contentDescription = null, tint = colors.accentText, modifier = Modifier.size(17.dp))
+                        Text("Play offline", color = colors.accentText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
-        }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            if (item.status == DownloadStatus.FAILED) {
-                IconButton(onClick = onRetry, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Default.Refresh, contentDescription = "Retry download", modifier = Modifier.size(20.dp))
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                if (item.status == DownloadStatus.FAILED) {
+                    IconButton(onClick = onRetry, modifier = Modifier.size(40.dp)) {
+                        Icon(Icons.Default.Refresh, contentDescription = "Retry download", tint = colors.dim, modifier = Modifier.size(20.dp))
+                    }
                 }
-            }
-            IconButton(onClick = onRemove, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Default.DeleteOutline, contentDescription = "Remove download", modifier = Modifier.size(20.dp))
+                IconButton(onClick = onRemove, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Default.DeleteOutline, contentDescription = "Remove download", tint = colors.dim, modifier = Modifier.size(20.dp))
+                }
             }
         }
     }

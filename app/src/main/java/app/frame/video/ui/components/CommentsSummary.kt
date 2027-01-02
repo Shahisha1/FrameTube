@@ -14,27 +14,24 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.frame.video.domain.provider.VideoComment
+import app.frame.video.ui.theme.frameColors
 import coil.compose.AsyncImage
 
 /** Small watch-page card showing the first real comment, if comments are available. */
@@ -46,31 +43,39 @@ fun CommentsSummary(
     unavailable: Boolean,
     onOpenAll: () -> Unit
 ) {
+    val colors = frameColors
     val canOpen = comments.isNotEmpty()
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        modifier = Modifier.fillMaxWidth().then(
+    FrameCard(
+        Modifier.fillMaxWidth().then(
             if (canOpen) Modifier.clickable(onClickLabel = "Open comments", onClick = onOpenAll) else Modifier
         )
     ) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                     "Comments",
-                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.fg,
+                    fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f)
                 )
                 if (totalCount != null && totalCount > 0L) {
                     Text(
                         compactCommentCount(totalCount),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = colors.dim,
+                        fontSize = 12.sp
                     )
                 }
                 if (canOpen) {
-                    TextButton(onClick = onOpenAll) { Text("View all") }
+                    Text(
+                        "View all",
+                        color = colors.accentText,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clip(RoundedCornerShape(10.dp))
+                            .clickable(role = Role.Button, onClick = onOpenAll)
+                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                    )
                 }
             }
             when {
@@ -78,14 +83,15 @@ fun CommentsSummary(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                    Text("Loading comments…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = colors.accent)
+                    Text("Loading comments…", color = colors.dim, fontSize = 12.sp)
                 }
                 comments.isEmpty() -> Text(
                     if (unavailable) "Comments are turned off or unavailable for this video."
                     else "No comments yet.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = colors.dim,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp
                 )
                 else -> CommentRow(comments.first())
             }
@@ -101,28 +107,28 @@ fun CommentsSheet(
     loadingMore: Boolean,
     hasMore: Boolean,
     onLoadMore: () -> Unit,
-    onDismiss: () -> Unit,
-    loading: Boolean = false,
-    message: String? = null,
-    onRetry: (() -> Unit)? = null
+    onDismiss: () -> Unit
 ) {
+    val colors = frameColors
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = colors.card,
+        contentColor = colors.fg,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        dragHandle = {
+            Box(Modifier.padding(vertical = 10.dp).size(width = 36.dp, height = 4.dp)
+                .clip(CircleShape).background(colors.line))
+        }
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
             Text(
                 totalCount?.takeIf { it > 0L }?.let { "Comments · ${compactCommentCount(it)}" } ?: "Comments",
-                style = MaterialTheme.typography.titleLarge,
+                color = colors.fg,
+                fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(bottom = 8.dp)
             )
-            if (loading) {
-                CircularProgressIndicator(Modifier.padding(24.dp).align(Alignment.CenterHorizontally))
-            } else if (comments.isEmpty() && message != null) {
-                Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 16.dp))
-                if (onRetry != null) OutlinedButton(onClick = onRetry, modifier = Modifier.padding(bottom = 24.dp)) { Text("Try again") }
-            }
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 520.dp)) {
                 items(comments) { comment ->
                     CommentRow(comment)
@@ -134,9 +140,9 @@ fun CommentsSheet(
                             horizontalArrangement = Arrangement.Center
                         ) {
                             if (loadingMore) {
-                                CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                                CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = colors.accent)
                             } else {
-                                OutlinedButton(onClick = onLoadMore) { Text("Load more comments") }
+                                FrameButton(text = "Load more comments", onClick = onLoadMore)
                             }
                         }
                     }
@@ -149,8 +155,9 @@ fun CommentsSheet(
 
 @Composable
 private fun CommentRow(comment: VideoComment) {
+    val colors = frameColors
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 7.dp),
+        Modifier.fillMaxWidth().padding(vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.Top
     ) {
@@ -162,22 +169,20 @@ private fun CommentRow(comment: VideoComment) {
                 modifier = Modifier.size(36.dp).clip(CircleShape)
             )
         } else {
-            Box(
-                Modifier.size(36.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    Icons.Default.AccountCircle,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            FrameAvatar(
+                imageUrl = null,
+                name = comment.author,
+                size = 36.dp,
+                background = colors.soft,
+                textColor = colors.accentText
+            )
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     comment.author,
-                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.fg,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -186,23 +191,25 @@ private fun CommentRow(comment: VideoComment) {
                 comment.publishedText?.let { published ->
                     Text(
                         published,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = colors.dim,
+                        fontSize = 11.sp,
                         maxLines = 1
                     )
                 }
             }
             Text(
                 comment.text,
-                style = MaterialTheme.typography.bodyMedium,
+                color = colors.fg,
+                fontSize = 14.sp,
+                lineHeight = 19.sp,
                 maxLines = 6,
                 overflow = TextOverflow.Ellipsis
             )
             comment.likeCount?.takeIf { it > 0L }?.let { likes ->
                 Text(
                     "${compactCommentCount(likes)} likes",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = colors.dim,
+                    fontSize = 11.sp
                 )
             }
         }

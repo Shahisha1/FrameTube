@@ -19,6 +19,10 @@ data class PipedConfig(val enabled: Boolean, val instanceUrl: String)
 
 class FramePreferences(private val context: Context) {
     private val darkModeKey = booleanPreferencesKey("dark_mode")
+    private val themeModeKey = stringPreferencesKey("theme_mode")
+    private val profileNameKey = stringPreferencesKey("profile_name")
+    private val profilePhotoKey = stringPreferencesKey("profile_photo_path")
+    private val profilePhotoHueKey = intPreferencesKey("profile_photo_hue")
     private val contentCountryKey = stringPreferencesKey("content_country")
     private val dynamicColorKey = booleanPreferencesKey("dynamic_color")
     private val pipedEnabledKey = booleanPreferencesKey("piped_enabled")
@@ -38,8 +42,19 @@ class FramePreferences(private val context: Context) {
     private val dismissedRecommendationsKey = stringSetPreferencesKey("dismissed_recommendation_ids")
 
     val darkMode: Flow<Boolean?> = context.frameDataStore.data.map { it[darkModeKey] }
+    val themeMode: Flow<String> = context.frameDataStore.data.map {
+        it[themeModeKey]?.takeIf { mode -> mode in THEME_MODES }
+            ?: when (it[darkModeKey]) {
+                true -> "dark"
+                false -> "light"
+                null -> "auto"
+            }
+    }
+    val profileName: Flow<String> = context.frameDataStore.data.map { it[profileNameKey].orEmpty() }
+    val profilePhotoPath: Flow<String> = context.frameDataStore.data.map { it[profilePhotoKey].orEmpty() }
+    val profilePhotoHue: Flow<Int?> = context.frameDataStore.data.map { it[profilePhotoHueKey]?.takeIf { hue -> hue in 0..359 } }
     val contentCountry: Flow<String> = context.frameDataStore.data.map { it[contentCountryKey] ?: "NP" }
-    val dynamicColor: Flow<Boolean> = context.frameDataStore.data.map { it[dynamicColorKey] ?: (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) }
+    val dynamicColor: Flow<Boolean> = context.frameDataStore.data.map { it[dynamicColorKey] ?: false }
     val pipedConfig: Flow<PipedConfig> = context.frameDataStore.data.map {
         PipedConfig(it[pipedEnabledKey] ?: false, it[pipedUrlKey].orEmpty())
     }
@@ -68,7 +83,48 @@ class FramePreferences(private val context: Context) {
 
     suspend fun setDarkMode(enabled: Boolean?) {
         context.frameDataStore.edit {
-            if (enabled == null) it.remove(darkModeKey) else it[darkModeKey] = enabled
+            if (enabled == null) {
+                it.remove(darkModeKey)
+                it[themeModeKey] = "auto"
+            } else {
+                it[darkModeKey] = enabled
+                it[themeModeKey] = if (enabled) "dark" else "light"
+            }
+        }
+    }
+
+    suspend fun setThemeMode(mode: String) {
+        val normalized = mode.takeIf { it in THEME_MODES } ?: "auto"
+        context.frameDataStore.edit {
+            it[themeModeKey] = normalized
+            when (normalized) {
+                "dark" -> it[darkModeKey] = true
+                "light" -> it[darkModeKey] = false
+                else -> it.remove(darkModeKey)
+            }
+        }
+    }
+
+    suspend fun setProfile(name: String, photoPath: String, photoHue: Int?) {
+        context.frameDataStore.edit {
+            it[profileNameKey] = name.trim().take(60)
+            if (photoPath.isBlank()) {
+                it.remove(profilePhotoKey)
+                it.remove(profilePhotoHueKey)
+            } else {
+                it[profilePhotoKey] = photoPath
+                if (photoHue != null) it[profilePhotoHueKey] = photoHue.coerceIn(0, 359)
+                else it.remove(profilePhotoHueKey)
+            }
+        }
+    }
+
+    suspend fun removeProfile() {
+        context.frameDataStore.edit {
+            it.remove(profileNameKey)
+            it.remove(profilePhotoKey)
+            it.remove(profilePhotoHueKey)
+            if (it[accentPaletteKey] == "photo") it[accentPaletteKey] = "red"
         }
     }
 
@@ -141,7 +197,8 @@ class FramePreferences(private val context: Context) {
 
     companion object {
         val CONTENT_COUNTRIES = setOf("NP", "IN", "BD", "US", "GB", "AU", "CA", "JP", "KR", "DE", "FR", "BR", "ID", "PH", "LK", "PK")
-        val ACCENT_PALETTES = setOf("red", "blue", "violet", "green")
+        val ACCENT_PALETTES = setOf("red", "blue", "violet", "green", "photo")
+        val THEME_MODES = setOf("auto", "light", "dark")
         val SPONSORBLOCK_CATEGORIES = setOf(
             "sponsor", "selfpromo", "interaction", "intro", "outro",
             "preview", "music_offtopic", "filler"

@@ -5,6 +5,8 @@ import app.frame.video.data.local.WatchHistoryEntity
 
 data class ContinueItem(val videoId: String, val progress: Float)
 
+data class ContinueCard(val videoId: String, val title: String, val thumbnailUrl: String?, val progress: Float)
+
 private const val FINISHED_PROGRESS = 0.95f
 
 /**
