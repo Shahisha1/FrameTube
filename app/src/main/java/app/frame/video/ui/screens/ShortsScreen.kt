@@ -61,6 +61,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import androidx.media3.common.util.UnstableApi
 import app.frame.video.core.player.PlaybackSession
 import app.frame.video.core.provider.PlaybackResolution
 import app.frame.video.core.provider.ProviderManager
@@ -518,6 +519,7 @@ private fun ShortActionPill(label: String, active: Boolean = false, onClick: () 
     }
 }
 
+@androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 private fun ShortsExoSurface(
     videoId: String,

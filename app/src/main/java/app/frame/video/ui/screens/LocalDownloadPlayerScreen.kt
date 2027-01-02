@@ -33,6 +33,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.MergingMediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.ui.PlayerView
+import androidx.media3.common.util.UnstableApi
 import app.frame.video.data.download.DownloadItem
 import app.frame.video.data.download.DownloadStore
 import app.frame.video.ui.components.AccentHeader
@@ -42,6 +43,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
+@androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 fun LocalDownloadPlayerScreen(videoId: String, store: DownloadStore, onBack: () -> Unit) {
     val colors = frameColors

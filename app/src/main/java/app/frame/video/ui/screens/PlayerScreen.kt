@@ -118,6 +118,7 @@ import androidx.media3.common.C
 import androidx.media3.common.Tracks
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.ui.PlayerView
+import androidx.media3.common.util.UnstableApi
 import app.frame.video.core.datastore.FramePreferences
 import app.frame.video.core.provider.PlaybackResolution
 import app.frame.video.core.player.PlaybackSession
@@ -797,6 +798,7 @@ private fun WatchActionItem(
     }
 }
 
+@androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 private fun ExoSurface(
     videoId: String,
