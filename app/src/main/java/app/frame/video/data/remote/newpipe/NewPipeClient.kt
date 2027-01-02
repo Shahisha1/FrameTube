@@ -10,10 +10,12 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.Page
+import org.schabi.newpipe.extractor.ListExtractor
+import org.schabi.newpipe.extractor.channel.tabs.ChannelTabInfo
+import org.schabi.newpipe.extractor.linkhandler.ListLinkHandler
 import org.schabi.newpipe.extractor.StreamingService
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.InfoItem
-import org.schabi.newpipe.extractor.ListExtractor
 import org.schabi.newpipe.extractor.comments.CommentsInfo
 import org.schabi.newpipe.extractor.comments.CommentsInfoItem
 import org.schabi.newpipe.extractor.linkhandler.SearchQueryHandler
@@ -22,7 +24,6 @@ import org.schabi.newpipe.extractor.localization.ContentCountry
 import org.schabi.newpipe.extractor.search.SearchInfo
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.channel.ChannelInfo
-import org.schabi.newpipe.extractor.channel.tabs.ChannelTabInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import java.util.concurrent.ConcurrentHashMap
 
@@ -130,6 +131,19 @@ internal object NewPipeClient {
     suspend fun channel(url: String): ChannelInfo = withContext(Dispatchers.IO) {
         ensureInitialized()
         ChannelInfo.getInfo(ServiceList.YouTube, url)
+    }
+
+    suspend fun channelTab(handler: ListLinkHandler): ChannelTabInfo = withContext(Dispatchers.IO) {
+        ensureInitialized()
+        ChannelTabInfo.getInfo(ServiceList.YouTube, handler)
+    }
+
+    suspend fun moreChannelTab(
+        handler: ListLinkHandler,
+        page: Page
+    ): ListExtractor.InfoItemsPage<InfoItem> = withContext(Dispatchers.IO) {
+        ensureInitialized()
+        ChannelTabInfo.getMoreItems(ServiceList.YouTube, handler, page)
     }
 
     suspend fun channelVideos(info: ChannelInfo): List<StreamInfoItem> = withContext(Dispatchers.IO) {

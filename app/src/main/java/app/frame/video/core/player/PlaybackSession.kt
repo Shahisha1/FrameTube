@@ -2,15 +2,20 @@ package app.frame.video.core.player
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.util.Log
+import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.util.UnstableApi
 import app.frame.video.core.provider.PlaybackResolution
+import app.frame.video.core.provider.PlaybackState
 import app.frame.video.core.provider.ProviderManager
 import app.frame.video.domain.playback.PlaybackQueue
 import app.frame.video.domain.playback.PlaybackQueueEntry
@@ -19,6 +24,7 @@ import app.frame.video.domain.playback.PlaybackRepeatMode
 import app.frame.video.domain.playback.PlaybackQueueSnapshot
 import app.frame.video.domain.playback.PlaybackCompletionPolicy
 import app.frame.video.domain.playback.PlaybackRecoveryPolicy
+import app.frame.video.domain.playback.SleepTimerDeadline
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -37,6 +43,7 @@ import kotlinx.coroutines.flow.collect
 data class PlaybackSessionState(
     val currentVideoId: String? = null,
     val currentTitle: String? = null,
+    val currentChannelName: String? = null,
     val sourceLabel: String? = null,
     val isPlaying: Boolean = false,
     val isBuffering: Boolean = false,
@@ -52,6 +59,7 @@ data class PlaybackSessionState(
  * App-scoped playback owner shared by the normal player and Shorts.
  * Screens attach surfaces to this player; they must never release it.
  */
+@androidx.annotation.OptIn(markerClass = [UnstableApi::class])
 class PlaybackSession(
     context: Context,
     private val providers: ProviderManager
@@ -62,9 +70,14 @@ class PlaybackSession(
         .setPrioritizeTimeOverSizeThresholds(true)
         .build()
 
-    val player: ExoPlayer = ExoPlayer.Builder(context.applicationContext)
+    private val exoPlayer: ExoPlayer = ExoPlayer.Builder(context.applicationContext)
         .setLoadControl(loadControl)
+        // The buttons, double-tap and notification all promise 10 seconds.
+        .setSeekBackIncrementMs(10_000)
+        .setSeekForwardIncrementMs(10_000)
         .build()
+    /** Stable Media3 interface exposed to UI and the media-session service. */
+    val player: Player get() = exoPlayer
     private val appContext = context.applicationContext
 
     private val queue = PlaybackQueue()
@@ -80,7 +93,10 @@ class PlaybackSession(
     private var recoveryAttempts = 0
     private var recoveryVideoId: String? = null
     private var autoplayEnabled = true
+    private var audioOnlyRequested = false
     private var sleepTimerJob: Job? = null
+    private val sleepTimerPreferences = appContext.getSharedPreferences("playback_session", Context.MODE_PRIVATE)
+    private val sleepTimerDeadlineKey = "sleep_timer_deadline_at_ms"
 
     private val listener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -122,15 +138,16 @@ class PlaybackSession(
     }
 
     init {
-        player.setAudioAttributes(
+        exoPlayer.setAudioAttributes(
             AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA)
                 .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
                 .build(),
             true
         )
-        player.setHandleAudioBecomingNoisy(true)
+        exoPlayer.setHandleAudioBecomingNoisy(true)
         player.addListener(listener)
+        restoreSleepTimer()
         scope.launch {
             // Only tick the position clock while audio/video is actually playing.
             playing.collect { isPlaying ->
@@ -247,29 +264,54 @@ class PlaybackSession(
 
     fun startSleepTimer(durationMs: Long) {
         val duration = durationMs.coerceIn(60_000L, 4 * 60 * 60 * 1_000L)
+        val deadline = System.currentTimeMillis() + duration
+        sleepTimerPreferences.edit().putLong(sleepTimerDeadlineKey, deadline).apply()
+        scheduleSleepTimer(deadline)
+    }
+
+    fun cancelSleepTimer() {
         sleepTimerJob?.cancel()
-        _state.value = _state.value.copy(sleepTimerRemainingMs = duration)
+        sleepTimerJob = null
+        sleepTimerDeadlineAtMs = 0L
+        sleepTimerPreferences.edit().remove(sleepTimerDeadlineKey).apply()
+        _state.value = _state.value.copy(sleepTimerRemainingMs = 0L)
+    }
+
+    private var sleepTimerDeadlineAtMs = 0L
+
+    private fun restoreSleepTimer() {
+        val deadline = sleepTimerPreferences.getLong(sleepTimerDeadlineKey, 0L)
+        if (SleepTimerDeadline.remainingMs(deadline, System.currentTimeMillis()) > 0L) {
+            scheduleSleepTimer(deadline)
+        } else {
+            sleepTimerPreferences.edit().remove(sleepTimerDeadlineKey).apply()
+        }
+    }
+
+    private fun scheduleSleepTimer(deadlineAtMs: Long) {
+        sleepTimerJob?.cancel()
+        sleepTimerDeadlineAtMs = deadlineAtMs
         sleepTimerJob = scope.launch {
-            var remaining = duration
-            while (remaining > 0L) {
-                delay(1_000L)
-                remaining = (remaining - 1_000L).coerceAtLeast(0L)
+            while (true) {
+                val remaining = SleepTimerDeadline.remainingMs(deadlineAtMs, System.currentTimeMillis())
                 _state.value = _state.value.copy(sleepTimerRemainingMs = remaining)
+                if (remaining == 0L) break
+                delay(minOf(1_000L, remaining))
             }
+            sleepTimerPreferences.edit().remove(sleepTimerDeadlineKey).apply()
+            sleepTimerDeadlineAtMs = 0L
             player.pause()
             publish()
             sleepTimerJob = null
         }
     }
 
-    fun cancelSleepTimer() {
-        sleepTimerJob?.cancel()
-        sleepTimerJob = null
-        _state.value = _state.value.copy(sleepTimerRemainingMs = 0L)
-    }
-
     fun retryCurrent() {
-        queue.snapshot().current?.let(::requestQueueEntry)
+        val entry = queue.snapshot().current ?: return
+        // A manual retry starts a fresh retry budget and must not reuse an expired CDN URL.
+        recoveryVideoId = entry.videoId
+        recoveryAttempts = 0
+        recoverPlayback(entry, player.currentPosition.coerceAtLeast(0L))
     }
 
     fun playPrevious() {
@@ -288,12 +330,46 @@ class PlaybackSession(
     }
 
     fun resume() {
+        ensurePlaybackService()
         player.play()
         publish()
     }
 
     fun togglePlayback() {
         if (player.isPlaying) pause() else resume()
+    }
+
+    /** Hide the video track while keeping audio playback active. */
+    fun setAudioOnly(enabled: Boolean) {
+        audioOnlyRequested = enabled
+        exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
+            .buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, enabled)
+            .build()
+    }
+
+    /** Refreshes the active queue item and Android media-session metadata without restarting playback. */
+    fun updateCurrentMetadata(videoId: String, title: String, thumbnailUrl: String?, channelName: String? = null) {
+        val snapshot = queue.snapshot()
+        val index = snapshot.entries.indexOfFirst { it.videoId == videoId }
+        if (index < 0 || title.isBlank()) return
+        val entries = snapshot.entries.toMutableList()
+        val updatedEntry = entries[index].copy(
+            title = title,
+            thumbnailUrl = thumbnailUrl ?: entries[index].thumbnailUrl,
+            channelName = channelName?.takeIf { it.isNotBlank() } ?: entries[index].channelName
+        )
+        entries[index] = updatedEntry
+        queue.replace(entries, snapshot.currentIndex, snapshot.mode)
+
+        val currentItem = player.currentMediaItem
+        if (currentItem?.mediaId == videoId) {
+            player.replaceMediaItem(
+                player.currentMediaItemIndex,
+                currentItem.buildUpon().setMediaMetadata(mediaMetadata(updatedEntry)).build()
+            )
+        }
+        _state.value = _state.value.copy(currentTitle = title, currentChannelName = updatedEntry.channelName, queue = queue.snapshot())
     }
 
     fun seekTo(positionMs: Long) {
@@ -313,16 +389,16 @@ class PlaybackSession(
     fun release() {
         invalidatePendingResolution()
         sleepTimerJob?.cancel()
+        // Keep the persisted deadline so a recreated session can resume the countdown.
         player.removeListener(listener)
         scope.cancel()
-        player.release()
+        exoPlayer.release()
     }
 
     private fun advanceAfterCompletion() {
         val snapshot = queue.snapshot()
         if (snapshot.current != null &&
-            snapshot.mode != PlaybackQueueMode.SHORTS &&
-            _state.value.repeatMode == PlaybackRepeatMode.ONE
+            PlaybackCompletionPolicy.shouldRepeatCurrent(snapshot.mode, _state.value.repeatMode)
         ) {
             player.seekTo(0L)
             player.play()
@@ -336,8 +412,8 @@ class PlaybackSession(
         val next = queue.next()
         if (next != null) {
             requestQueueEntry(next)
-        } else if (_state.value.repeatMode == PlaybackRepeatMode.ALL &&
-            snapshot.mode in setOf(PlaybackQueueMode.USER, PlaybackQueueMode.AUTOPLAY) &&
+        } else if (
+            PlaybackCompletionPolicy.shouldRepeatQueue(snapshot.mode, _state.value.repeatMode) &&
             snapshot.entries.isNotEmpty()
         ) {
             val first = snapshot.entries.first()
@@ -351,7 +427,7 @@ class PlaybackSession(
         val generation = requestGeneration
         resolutionJob = scope.launch {
             try {
-                when (val result = providers.resolvePlayback(entry.videoId)) {
+                when (val result = resolvePlayback(entry.videoId)) {
                     is PlaybackResolution.Ready -> {
                         if (generation == requestGeneration) applyResolved(entry, result, 0L)
                     }
@@ -385,6 +461,13 @@ class PlaybackSession(
         }
     }
 
+    private suspend fun resolvePlayback(videoId: String): PlaybackResolution =
+        withTimeoutOrNull(25_000L) { providers.resolvePlayback(videoId) }
+            ?: PlaybackResolution.Failed(
+                PlaybackState.NETWORK_ERROR,
+                "Playback source lookup timed out. Check your connection and try again."
+            )
+
     private fun invalidatePendingResolution() {
         requestGeneration += 1
         resolutionJob?.cancel()
@@ -400,6 +483,7 @@ class PlaybackSession(
 
     private fun recoverPlayback(entry: PlaybackQueueEntry, positionMs: Long) {
         invalidatePendingResolution()
+        providers.invalidatePlayback(entry.videoId)
         val generation = requestGeneration
         _state.value = _state.value.copy(
             currentVideoId = entry.videoId,
@@ -411,7 +495,7 @@ class PlaybackSession(
         )
         resolutionJob = scope.launch {
             try {
-                when (val result = providers.resolvePlayback(entry.videoId)) {
+                when (val result = resolvePlayback(entry.videoId)) {
                     is PlaybackResolution.Ready -> if (generation == requestGeneration) {
                         applyResolved(entry, result, positionMs)
                     }
@@ -450,6 +534,11 @@ class PlaybackSession(
     ) {
         userQueued.remove(entry.videoId)
         resetRecovery(entry.videoId)
+        // A newly loaded video returns to normal video playback after audio-only mode.
+        exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
+            .buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, audioOnlyRequested)
+            .build()
         val current = player.currentMediaItem
         // A freshly resolved address for the video already playing must not restart it.
         // After an error the player is idle, so a retry still loads the new address.
@@ -460,18 +549,18 @@ class PlaybackSession(
             if (positionMs > 0L && kotlin.math.abs(player.currentPosition - positionMs) > 1_500L) {
                 player.seekTo(positionMs)
             }
-            player.play()
         } else {
             val item = MediaItem.Builder()
                 .setMediaId(entry.videoId)
                 .setUri(source.uri)
+                .setMediaMetadata(mediaMetadata(entry))
                 .apply { source.mimeType?.let { setMimeType(it) } }
                 .build()
             player.setMediaItem(item, positionMs.coerceAtLeast(0L))
             player.prepare()
-            player.play()
         }
         ensurePlaybackService()
+        player.play()
         _state.value = _state.value.copy(
             currentVideoId = entry.videoId,
             currentTitle = entry.title,
@@ -510,10 +599,21 @@ class PlaybackSession(
         }
     }
 
+    private fun mediaMetadata(entry: PlaybackQueueEntry): MediaMetadata =
+        MediaMetadata.Builder()
+            .setTitle(entry.title.ifBlank { "Now playing" })
+            .setArtist(entry.channelName.orEmpty())
+            .apply {
+                entry.thumbnailUrl?.takeIf { it.startsWith("https://", ignoreCase = true) }?.let {
+                    setArtworkUri(Uri.parse(it))
+                }
+            }
+            .build()
+
     private fun ensurePlaybackService() {
         try {
-            appContext.startService(Intent(appContext, PlaybackService::class.java))
-        } catch (_: IllegalStateException) {
+            ContextCompat.startForegroundService(appContext, Intent(appContext, PlaybackService::class.java))
+        } catch (_: Exception) {
             // Playback itself continues even if the platform blocks the service start.
         }
     }
@@ -522,6 +622,8 @@ class PlaybackSession(
         val current = player.currentMediaItem
         _state.value = _state.value.copy(
             currentVideoId = current?.mediaId ?: _state.value.currentVideoId,
+            currentTitle = queue.snapshot().current?.title ?: _state.value.currentTitle,
+            currentChannelName = queue.snapshot().current?.channelName,
             isPlaying = player.isPlaying,
             isBuffering = player.playbackState == Player.STATE_BUFFERING,
             positionMs = player.currentPosition.coerceAtLeast(0L),

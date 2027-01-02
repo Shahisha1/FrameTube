@@ -14,7 +14,8 @@ enum class PlaybackQueueMode {
 data class PlaybackQueueEntry(
     val videoId: String,
     val title: String,
-    val thumbnailUrl: String? = null
+    val thumbnailUrl: String? = null,
+    val channelName: String? = null
 )
 
 data class PlaybackQueueSnapshot(
@@ -147,13 +148,20 @@ object PlaybackCompletionPolicy {
         PlaybackQueueMode.SINGLE -> false
     }
 
+    fun shouldRepeatCurrent(mode: PlaybackQueueMode, repeatMode: PlaybackRepeatMode): Boolean =
+        repeatMode == PlaybackRepeatMode.ONE && mode != PlaybackQueueMode.SHORTS
+
+    fun shouldRepeatQueue(mode: PlaybackQueueMode, repeatMode: PlaybackRepeatMode): Boolean =
+        repeatMode == PlaybackRepeatMode.ALL &&
+            mode in setOf(PlaybackQueueMode.USER, PlaybackQueueMode.AUTOPLAY)
+
     fun shouldAdvance(
         mode: PlaybackQueueMode,
         autoplayEnabled: Boolean,
         repeatMode: PlaybackRepeatMode
     ): Boolean = when {
-        repeatMode == PlaybackRepeatMode.ONE && mode != PlaybackQueueMode.SHORTS -> true
-        repeatMode == PlaybackRepeatMode.ALL && mode in setOf(PlaybackQueueMode.USER, PlaybackQueueMode.AUTOPLAY) -> true
+        shouldRepeatCurrent(mode, repeatMode) -> true
+        shouldRepeatQueue(mode, repeatMode) -> true
         else -> shouldAdvance(mode, autoplayEnabled)
     }
 }

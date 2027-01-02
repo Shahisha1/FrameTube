@@ -18,13 +18,16 @@
 
 | | |
 |---|---|
-| **Watch** | Search videos, channels and playlists. Play streams, resume where you left off, change speed, use picture-in-picture, gestures and background playback with a mini-player. |
+| **Watch** | Search videos, channels and playlists. Resume playback, choose supported quality/audio/subtitles, change speed from 0.25× to 2×, double-tap or drag to seek, hold for temporary 2× speed, swipe vertically for brightness/volume, lock controls, use landscape fullscreen with window-state restoration, picture-in-picture and background playback with a mini-player showing title, channel and queue controls. |
 | **Details** | Chapters from descriptions, public comments, related videos, playlists and a shared user queue. |
 | **Community data** | Optional DeArrow titles and Return YouTube Dislike counts. Both are off by default and never block playback. |
 | **SponsorBlock** | Skip community-submitted segments, with a switch for each category. Off by default. |
-| **Home and channels** | Pull-to-refresh, quick discovery categories (Movies, Music, Gaming, News, Sports, Learning and Podcasts), topic suggestions from recent watch titles, subscribed uploads and channel Home/Videos/Shorts tabs. |
-| **Library** | Subscriptions, likes, history and playlists, all stored on your device. Playlist save and play-all queue. |
-| **Subscriptions feed** | Recent uploads from channels you follow, with filters for Shorts, muted words and repeat uploads. |
+| **Home and channels** | Pull-to-refresh, discovery categories, subscribed uploads, and channel Home/Videos/Shorts/Playlists tabs with paged results. |
+| **Library** | Subscriptions, likes, history, downloads, playlists and a protected Watch later list, all stored on your device. Playlist save and play-all queue. |
+| **Subscriptions feed** | Recent uploads from channels you follow, paged per channel with retryable failures, channel filters and subscription export. Home feed filters can hide Shorts, muted words and repeat uploads. |
+| **Local personalisation** | Optional on-device ranking from watch history, searches and liked videos. Not interested feedback is stored locally and excluded from recommendations. Inspect/export topics or clear interests and feedback without deleting library history. |
+| **Shorts** | Full-screen vertical playback with swipe navigation, mute, expandable descriptions, creator actions and preloading. |
+| **Appearance** | Light, dark or system theme, with dynamic color on supported Android versions. |
 | **Takeout import** | Bring in your subscriptions and playlists from Google Takeout after a preview. |
 | **Downloads** | Save direct video files from sources that allow it. YouTube streams are blocked. |
 | **Piped fallback** | Optionally use a Piped instance of your choice when playback fails. |
@@ -32,7 +35,7 @@
 ## Privacy
 
 > [!NOTE]
-> There is no sign-in and nothing syncs to a Google account. The feed is a filtered view of public uploads, not a personal recommendation profile. When SponsorBlock, DeArrow or Return YouTube Dislike is on, only the current video ID is sent to its public API. Comments use public NewPipe extraction and are not stored.
+> There is no sign-in and nothing syncs to a Google account. Optional Home personalisation ranks a generic candidate pool locally; watch history, searches, likes and inferred interests are not uploaded. You can inspect/export the inferred topics or clear them independently of your library. When SponsorBlock, DeArrow or Return YouTube Dislike is on, only the current video ID is sent to its public API. Comments use public NewPipe extraction and are not stored.
 
 ## Project references
 
@@ -55,6 +58,8 @@ You need JDK 17 or newer and Android SDK platform 35.
 ```
 
 The debug APK is written to `app/build/outputs/apk/debug/`.
+
+Pull request CI runs unit tests and Android lint, assembles the debug APK, verifies it is non-empty and uploads it as a short-lived artifact.
 
 ## Documentation
 

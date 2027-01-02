@@ -77,10 +77,15 @@ class FramePreferences(private val context: Context) {
         context.frameDataStore.edit { it[contentCountryKey] = normalized }
     }
 
-    suspend fun setDarkMode(enabled: Boolean) {
+    suspend fun setDarkMode(enabled: Boolean?) {
         context.frameDataStore.edit {
-            it[darkModeKey] = enabled
-            it[themeModeKey] = if (enabled) "dark" else "light"
+            if (enabled == null) {
+                it.remove(darkModeKey)
+                it[themeModeKey] = "auto"
+            } else {
+                it[darkModeKey] = enabled
+                it[themeModeKey] = if (enabled) "dark" else "light"
+            }
         }
     }
 

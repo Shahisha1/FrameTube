@@ -25,6 +25,7 @@ interface LibraryRepository {
     fun observePlaylistIdsForVideo(videoId: String): Flow<List<String>>
     suspend fun playlistVideos(playlistId: String): List<VideoEntity>
     suspend fun savePlaylist(playlist: PlaylistEntity)
+    suspend fun saveToWatchLater(videoId: String, title: String?, thumbnailUrl: String?): Boolean
     suspend fun updatePlaylist(id: String, title: String, description: String?)
     suspend fun deletePlaylist(id: String)
     suspend fun addVideoToPlaylist(playlistId: String, videoId: String): Boolean
@@ -42,6 +43,7 @@ interface LibraryRepository {
     fun observeLikedCount(): Flow<Int>
     suspend fun getVideo(id: String): VideoEntity?
     fun observeIsLiked(videoId: String): Flow<Boolean>
+    fun observeLikedVideos(): Flow<List<VideoEntity>>
     suspend fun setLiked(videoId: String, liked: Boolean)
     suspend fun ensureVideo(videoId: String, title: String?, thumbnailUrl: String?)
     suspend fun recordPlay(videoId: String, startSeconds: Long): Long

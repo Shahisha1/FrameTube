@@ -25,4 +25,19 @@ class PlayerGesturesTest {
         assertEquals(600_000L, seekTarget(590_000L, 1000f, 1000f, 600_000L))
         assertEquals(0L, seekTarget(10_000L, -1000f, 1000f, 600_000L))
     }
+    @Test
+    fun zeroWidthDragDoesNotMoveSeekPosition() {
+        assertEquals(12_000L, seekTarget(12_000L, 800f, 0f, 600_000L))
+    }
+
+    @Test
+    fun zeroDurationCannotProduceInvalidSeekPosition() {
+        assertEquals(0L, seekTarget(12_000L, 800f, 1000f, 0L))
+    }
+
+    @Test
+    fun levelWithNoMeasuredHeightStaysWithinRange() {
+        assertEquals(1f, adjustLevel(1.4f, -100f, 0f), 0.0001f)
+    }
+
 }

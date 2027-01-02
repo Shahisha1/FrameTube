@@ -28,22 +28,26 @@ Chapters are parsed locally from timestamp lines in the video description. Tappi
 - The video player supports play/pause, ±10 second seek, a scrubbable progress bar (when duration is known) and a saved playback speed that persists across sessions.
 - Dragging horizontally on the video scrubs a seek preview and seeks on release. Dragging vertically on the left half adjusts window brightness; dragging on the right half adjusts media volume.
 - Picture-in-picture is available while a video is playing on supported devices.
-- Playback is exposed through a Media3 media session service so audio/video can continue outside the watch screen with system media controls. On Android 13 and newer, notification permission is requested once when the app starts; playback still works if it is denied, but media notifications may not appear.
+- Playback is exposed through a Media3 media session service so audio/video can continue outside the watch screen with system media controls. Current title, creator and artwork metadata are refreshed without restarting playback. On Android 13 and newer, notification permission is requested once when the app starts; playback still works if it is denied, but media notifications may not appear.
 - If a stream expires, FrameTube refreshes the stream URL at most twice per video while keeping the playback position, then shows the normal retry error.
-- When playing outside the watch or Shorts screen, a compact mini-player appears above the bottom navigation with the current title, progress, play/pause and a close button that stops playback and clears the queue.
+- When playing outside the watch or Shorts screen, a compact mini-player appears above the bottom navigation with the current title, channel name, progress, play/pause, next and close controls. Closing it stops playback and clears the queue.
 
 ## Library and feed
 
-- Recent searches and watch history can be cleared or removed from the Library/History screens. Search suggestions and history remain on-device unless deleted.
-- Playlists can be edited locally; any video or Short loads a dialog to save it to a local playlist. A playlist can be played in order as a user queue, and the watch page shows up-next controls when a queue has more than one item.
+- Recent searches and watch history can be cleared or removed from the Library/History screens. Search suggestions and history remain on-device unless deleted. Subscriptions can be exported as shareable JSON containing each channel ID, title and URL.
+- Playlists can be edited locally; any video or Short can be saved to a local playlist or the protected Watch later list. Watch later cannot be renamed or deleted. A playlist can be played in order as a user queue, and the watch page shows up-next controls when a queue has more than one item.
 - Home shows public uploads from locally subscribed channels and a locally built "Continue watching" shelf from saved playback positions. Entries with no known duration, no saved position or essentially finished playback are omitted.
-- Home topic chips are derived locally from recent watch titles with a small deterministic keyword builder; selecting a topic runs a real public video search for that phrase. No claim is made to reproduce YouTube's private recommendation algorithm.
+- Home topic chips are derived locally from recent watch titles, searches and liked videos with a small deterministic keyword builder; selecting a topic runs a real public video search for that phrase. Not interested feedback is kept locally and excluded from discovery results. No claim is made to reproduce YouTube's private recommendation algorithm.
 - The feed quality controls apply locally: hide uploads of 60 seconds or less when duration metadata is available, hide titles containing any comma-separated muted term, and limit how many uploads from one channel appear in the current feed list.
 
 ## Shorts and channel pages
 
-- Shorts play from a queue built from real short-form search results, with like, save to playlist, share and details actions. Community dislike or comment counts are not fabricated when unavailable.
-- Channel pages show banner, avatar, channel name, verification mark when reported, subscriber count when available, a one-line description, local subscribe/unsubscribe, and Home, Videos and Shorts tabs only when those sections have real content.
+- Shorts play from a queue built from real short-form search results, with mute, expandable descriptions, like, save to playlist, share, creator navigation and details actions. Community dislike or comment counts are not fabricated when unavailable.
+- Channel pages show banner, avatar, channel name, verification mark when reported, subscriber count when available, a one-line description, local subscribe/unsubscribe, and Home, Videos, Shorts and Playlists tabs with paged results where supported.
+
+## Accessibility
+
+The player gesture surface exposes a screen-reader description of its double-tap, brightness, volume and temporary-speed gestures. Core playback actions remain available through labeled controls and a seek slider. Shorts actions and subscription channel filters expose button roles and action labels; expandable Short descriptions announce whether they will expand or collapse. Standard Compose animations follow Android's system animator-duration scale, including the Remove animations accessibility setting. Video playback itself remains user-controlled and is not animated by the Compose UI layer. TalkBack, large-font, switch-access and contrast behavior still require emulator or physical-device verification.
 
 ## Interface reference
 

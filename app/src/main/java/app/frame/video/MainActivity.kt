@@ -12,12 +12,18 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import app.frame.video.ui.FrameApp
+import app.frame.video.update.FrameUpdater
 import app.frame.video.ui.theme.FrameTheme
 import kotlinx.coroutines.launch
 
@@ -65,6 +71,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         requestNotificationPermissionOnce()
         val container = (application as FrameApplication).container
+        lifecycleScope.launch { FrameUpdater.checkForUpdates() }
         setContent {
             val themeMode by container.preferences.themeMode.collectAsStateWithLifecycle(initialValue = "auto")
             val dynamicColor by container.preferences.dynamicColor.collectAsStateWithLifecycle(initialValue = false)
@@ -72,6 +79,11 @@ class MainActivity : ComponentActivity() {
             val photoHue by container.preferences.profilePhotoHue.collectAsStateWithLifecycle(initialValue = null)
             val systemDark = isSystemInDarkTheme()
             val dark = themeMode == "dark" || (themeMode == "auto" && systemDark)
+            val updateState by FrameUpdater.state.collectAsStateWithLifecycle()
+            var showUpdateDialog by remember { mutableStateOf(false) }
+            LaunchedEffect(updateState.latestVersion, updateState.updateAvailable) {
+                if (updateState.updateAvailable) showUpdateDialog = true
+            }
             FrameTheme(
                 darkTheme = dark,
                 dynamicColor = dynamicColor,
@@ -89,6 +101,30 @@ class MainActivity : ComponentActivity() {
                     onEnterPip = { enterPip() },
                     onPipEligibleChanged = { pipEligible = it }
                 )
+                if (showUpdateDialog && updateState.updateAvailable) {
+                    AlertDialog(
+                        onDismissRequest = { showUpdateDialog = false },
+                        title = { Text("FrameTube update available") },
+                        text = {
+                            Text(
+                                "Version ${updateState.latestVersion} is ready. FrameTube will download and verify the APK, then ask Android to install it. Your app data stays in place."
+                            )
+                        },
+                        confirmButton = {
+                            Button(
+                                onClick = {
+                                    showUpdateDialog = false
+                                    lifecycleScope.launch {
+                                        runCatching { FrameUpdater.downloadAndInstall(this@MainActivity) }
+                                    }
+                                }
+                            ) { Text("Download update") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showUpdateDialog = false }) { Text("Later") }
+                        }
+                    )
+                }
             }
         }
     }

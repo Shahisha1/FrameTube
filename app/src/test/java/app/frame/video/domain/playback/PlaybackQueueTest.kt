@@ -24,6 +24,17 @@ class PlaybackQueueTest {
     }
 
     @Test
+    fun queuePreservesChannelMetadataForMiniPlayer() {
+        val queue = PlaybackQueue()
+        queue.replace(
+            listOf(PlaybackQueueEntry("video-1", "A video", "https://example.com/thumb.jpg", "A channel")),
+            mode = PlaybackQueueMode.SINGLE
+        )
+        assertEquals("A channel", queue.snapshot().current?.channelName)
+        assertEquals("https://example.com/thumb.jpg", queue.snapshot().current?.thumbnailUrl)
+    }
+
+    @Test
     fun nextAndPreviousMoveWithinBounds() {
         val queue = PlaybackQueue()
         queue.replace(listOf(item("a"), item("b"), item("c")), 0, PlaybackQueueMode.USER)
@@ -97,6 +108,22 @@ class PlaybackCompletionPolicyTest {
         assertFalse(PlaybackCompletionPolicy.shouldAdvance(PlaybackQueueMode.AUTOPLAY, false, PlaybackRepeatMode.OFF))
     }
 
+    @Test
+    fun repeatOneRepeatsRegularPlaybackButNeverRepeatsShorts() {
+        assertTrue(PlaybackCompletionPolicy.shouldRepeatCurrent(PlaybackQueueMode.SINGLE, PlaybackRepeatMode.ONE))
+        assertTrue(PlaybackCompletionPolicy.shouldRepeatCurrent(PlaybackQueueMode.USER, PlaybackRepeatMode.ONE))
+        assertFalse(PlaybackCompletionPolicy.shouldRepeatCurrent(PlaybackQueueMode.SHORTS, PlaybackRepeatMode.ONE))
+        assertTrue(PlaybackCompletionPolicy.shouldAdvance(PlaybackQueueMode.SHORTS, false, PlaybackRepeatMode.ONE))
+    }
+
+    @Test
+    fun repeatQueueWrapsOnlyUserAndAutoplayQueues() {
+        assertTrue(PlaybackCompletionPolicy.shouldRepeatQueue(PlaybackQueueMode.USER, PlaybackRepeatMode.ALL))
+        assertTrue(PlaybackCompletionPolicy.shouldRepeatQueue(PlaybackQueueMode.AUTOPLAY, PlaybackRepeatMode.ALL))
+        assertFalse(PlaybackCompletionPolicy.shouldRepeatQueue(PlaybackQueueMode.SHORTS, PlaybackRepeatMode.ALL))
+        assertFalse(PlaybackCompletionPolicy.shouldRepeatQueue(PlaybackQueueMode.SINGLE, PlaybackRepeatMode.ALL))
+    }
+
     @Test fun insertAfterCurrentKeepsCurrentAndMovesExistingItems() {
         val queue = PlaybackQueue()
         fun entry(id: String) = PlaybackQueueEntry(id, id)
@@ -104,5 +131,23 @@ class PlaybackCompletionPolicyTest {
         val result = queue.insertAfterCurrent(listOf(entry("a"), entry("d")))
         assertEquals(listOf("b", "a", "d", "c"), result.entries.map { it.videoId })
         assertEquals("b", result.current?.videoId)
+    }
+}
+
+
+class SleepTimerDeadlineTest {
+    @Test
+    fun returnsRemainingTimeForAnActiveDeadline() {
+        assertEquals(5_000L, SleepTimerDeadline.remainingMs(15_000L, 10_000L))
+    }
+
+    @Test
+    fun expiredDeadlineHasNoRemainingTime() {
+        assertEquals(0L, SleepTimerDeadline.remainingMs(9_000L, 10_000L))
+    }
+
+    @Test
+    fun zeroDeadlineIsInactive() {
+        assertEquals(0L, SleepTimerDeadline.remainingMs(0L, 10_000L))
     }
 }
